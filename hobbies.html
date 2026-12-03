@@ -7,14 +7,6 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
-    /* Optional smooth scrolling */
-    html {
-      scroll-behavior: smooth;
-    }
-
-    /* Navbar placeholder */
-    #navbar-placeholder { min-height: 60px; }
-
     .hobbies-intro {
       text-align: center;
       margin: 2rem 0;
@@ -33,66 +25,62 @@
       color: #000;
     }
 
-    .hobby-section {
-      margin: 3rem 0;
-    }
-
     .hobby-section h2 {
       margin-bottom: 1rem;
     }
 
     /* Project grid spacing */
     .project-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.5rem; /* reduced gap from 2rem to 1rem */
-    margin-top: 0.5rem; /* slightly less top margin */
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.5rem;
+      margin-top: 0.5rem;
     }
 
     /* Project styling */
     .project {
-    text-align: center;
-    margin-bottom: 0.5rem; /* reduce vertical space between projects */
+      text-align: center;
+      margin-bottom: 0.5rem; /* reduce vertical space between projects */
     }
 
     /* Unbold project titles */
     .project-title {
-    font-weight: normal; /* unbold */
-    margin-bottom: 0.5rem; /* reduce spacing under title */
+      font-weight: normal; /* unbold */
+      margin-bottom: 0.5rem; /* reduce spacing under title */
     }
 
     .carousel {
-    position: relative;
+      position: relative;
     }
 
     .carousel img {
-    width: 100%;            /* fill width of carousel container */
-    aspect-ratio: 9 / 13;   /* forces the height to match 9:19 ratio */
-    object-fit: cover;      /* crops the image to fill the space without distortion */
-    display: none;
+      width: 100%;            /* fill width of carousel container */
+      aspect-ratio: 9 / 13;   /* fixed portrait shape for every photo */
+      object-fit: cover;      /* crops the image to fill the space without distortion */
+      display: none;
     }
 
     .carousel img.active {
-    display: block;
+      display: block;
     }
 
     .carousel .prev,
     .carousel .next {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    background: rgba(0,0,0,0.2);
-    color: white;
-    border: none;
-    padding: 0.3rem 0.6rem;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: background 0.3s;
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      background: rgba(0,0,0,0.2);
+      color: white;
+      border: none;
+      padding: 0.3rem 0.6rem;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.3s;
     }
 
     .carousel .prev:hover,
     .carousel .next:hover {
-    background: rgba(0,0,0,0.4);
+      background: rgba(0,0,0,0.4);
     }
 
     .carousel .prev { left: 5px; }
@@ -101,6 +89,7 @@
 </head>
 <body>
   <header id="navbar-placeholder"></header>
+  <script src="nav.js"></script>
 
   <main class="content">
     <!-- Intro sentence with links -->
@@ -191,21 +180,6 @@
     </section>
   </main>
 
-  <!-- Navbar include -->
-  <script src="nav.js"></script>
-  <script>
-    const ph = document.getElementById('navbar-placeholder');
-    if (window.NAV_HTML) {
-      ph.innerHTML = window.NAV_HTML;
-      const current = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-      ph.querySelectorAll('.nav-links a[href]').forEach(a => {
-        const href = a.getAttribute('href');
-        if (href && !/^https?:/i.test(href) && href.toLowerCase() === current) {
-          a.classList.add('active');
-        }
-      });
-    }
-  </script>
 
   <!-- Scroll highlight script -->
   <script>

@@ -1,11 +1,11 @@
 // nav.js
-window.NAV_HTML = `
+const NAV_HTML = `
 <nav class="navbar">
   <ul class="nav-links">
     <li><a href="index.html">Home</a></li>
-    <li><a href="resume.html">Resume</a></li>
+    <li><a href="blog.html">Blog</a></li>
     <li><a href="hobbies.html">Hobbies</a></li>
-    <li><a href="blog.html">Research Blog</a></li>
+    <li><a href="resume.html">Resume</a></li>
     <li>
       <a href="https://substack.com/@lucyjcai" target="_blank" rel="noopener" aria-label="Substack">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" style="width:1em;height:1em;vertical-align:-0.125em;fill:currentColor;">
@@ -26,3 +26,14 @@ window.NAV_HTML = `
   </ul>
 </nav>
 `;
+
+// Fill the page's <header id="navbar-placeholder"> and mark the current page's link.
+(() => {
+  const ph = document.getElementById('navbar-placeholder');
+  if (!ph) return;
+  ph.innerHTML = NAV_HTML;
+  const current = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
+  ph.querySelectorAll('.nav-links a[href]').forEach(a => {
+    if (a.getAttribute('href').toLowerCase() === current) a.classList.add('active');
+  });
+})();
