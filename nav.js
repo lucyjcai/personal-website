@@ -28,12 +28,15 @@ const NAV_HTML = `
 `;
 
 // Fill the page's <header id="navbar-placeholder"> and mark the current page's link.
+// Links are resolved against this script's folder, so they also work from pages inside media/.
 (() => {
   const ph = document.getElementById('navbar-placeholder');
   if (!ph) return;
+  const root = new URL('.', document.currentScript.src);
   ph.innerHTML = NAV_HTML;
-  const current = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
-  ph.querySelectorAll('.nav-links a[href]').forEach(a => {
-    if (a.getAttribute('href').toLowerCase() === current) a.classList.add('active');
+  const current = location.pathname.replace(/\/$/, '/index.html');
+  ph.querySelectorAll('.nav-links a[href$=".html"]').forEach(a => {
+    a.href = new URL(a.getAttribute('href'), root);
+    if (a.pathname === current) a.classList.add('active');
   });
 })();

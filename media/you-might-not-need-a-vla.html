@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>You Might Not Need a VLA to Teach a Humanoid to Clean Up – Lucy Cai</title>
   <meta name="description" content="adapting TiPToP, a modular approach to manipulation, to a humanoid embodiment" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="../styles.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
   <header id="navbar-placeholder"></header>
-  <script src="nav.js"></script>
+  <script src="../nav.js"></script>
 
   <main class="content">
     <article class="post">
@@ -20,8 +20,8 @@
 
       <p>If you’re on tech Twitter, you may have seen the most recent <a href="https://x.com/Figure_robot/status/2031038981333565949?s=20">Figure demo of Helix 02</a> cleaning a living room fully autonomously— wiping the table, sweeping blocks into a basket, tidying pillows on the couch, and turning off the TV. Its behaviors are really impressive: from the way it throws the wiping cloth over its shoulder to the way it hugs the basket under its arm, the motions it takes are incredibly human-like.</p>
       <figure>
-        <video controls playsinline preload="none" poster="media/you-might-not-need-a-vla/figure-helix-demo.jpg" aria-label="Figure's Helix 02 demo">
-          <source src="media/you-might-not-need-a-vla/figure-helix-demo.mp4" type="video/mp4">
+        <video controls playsinline preload="none" poster="you-might-not-need-a-vla/figure-helix-demo.jpg" aria-label="Figure's Helix 02 demo">
+          <source src="you-might-not-need-a-vla/figure-helix-demo.mp4" type="video/mp4">
         </video>
       </figure>
       <p>Companies like Figure, 1x, and Sunday Robotics have recently come out with increasingly more impressive demos of humanoids doing long-horizon household tasks. Of course, the robustness of these behaviors can’t be proven from a single demo, but they at least show the increasing complexity of tasks robots are able to perform.</p>
@@ -30,15 +30,15 @@
       <p>On the other hand, what if we could teach a robot to do long-horizon manipulation tasks with <strong>zero</strong> <strong>training data at all</strong>? </p>
       <p>That’s exactly what <a href="https://arxiv.org/abs/2603.09971">TiPToP</a> (<strong>T</strong>iPToP <strong>i</strong>s a <strong>P</strong>lanner <strong>T</strong>hat just works <strong>o</strong>n <strong>P</strong>ixels) [1] does. Developed at MIT by Will Shen, Nishanth Kumar, and others, it enables robots to complete manipulation tasks from natural language commands, via composing together off-the-shelf foundation models. All planning, perception, and execution are done completely at inference time. Here’s a cool demo:</p>
       <figure>
-        <video controls playsinline preload="none" poster="media/you-might-not-need-a-vla/tiptop-demo.jpg" aria-label="TiPToP demo">
-          <source src="media/you-might-not-need-a-vla/tiptop-demo.mp4" type="video/mp4">
+        <video controls playsinline preload="none" poster="you-might-not-need-a-vla/tiptop-demo.jpg" aria-label="TiPToP demo">
+          <source src="you-might-not-need-a-vla/tiptop-demo.mp4" type="video/mp4">
         </video>
       </figure>
       <p>TiPToP was originally developed on the Franka Fr3 arm. While incredibly powerful on a tabletop robot alone, I wanted to see the extent of its capabilities if adapted to a humanoid. Planning over a humanoid’s arm, and even torso and base joints, via TiPToP would enable an even wider range of manipulation tasks, perhaps one day exceeding Figure’s Helix 02 demo in its ability to carry out real-world tasks.</p>
       <p>After spending some time getting familiar with TiPToP’s codebase (which is now <a href="https://github.com/tiptop-robot/tiptop">open source</a>), I managed to get it working on the RB-Y1 from Rainbow Robotics. Below is a video of the robot executing the command “<em>Put the green block on the blue plate and the yellow block on the magazine.</em>”</p>
       <figure>
-        <video controls playsinline preload="none" poster="media/you-might-not-need-a-vla/rby1-tiptop-demo.jpg" aria-label="TiPToP running on the RB-Y1 humanoid">
-          <source src="media/you-might-not-need-a-vla/rby1-tiptop-demo.mp4" type="video/mp4">
+        <video controls playsinline preload="none" poster="you-might-not-need-a-vla/rby1-tiptop-demo.jpg" aria-label="TiPToP running on the RB-Y1 humanoid">
+          <source src="you-might-not-need-a-vla/rby1-tiptop-demo.mp4" type="video/mp4">
         </video>
       </figure>
       <p>Notice that the joints that move are not just the right arm, but also the rotating torso, which enables the robot to reach a much wider workspace. </p>
@@ -50,7 +50,7 @@
       <p>In the other branch (bottom), Gemini Robotics’ <a href="https://deepmind.google/models/gemini-robotics/gemini-robotics-er/">ER-1.5 VLM</a> [4] is used to get labels and bounding boxes of all objects in the scene, which is fed into <a href="https://github.com/facebookresearch/sam2">SAM2</a> [5] to get segmentation masks. At the same time, the VLM translates the natural language query into a conjunction of <em>predicates</em>, which is a way of formalizing task specifications using logical relations between objects (e.g. <code>On(yellow block, magazine)</code>). </p>
       <p>Finally, the outputs of both branches are combined. First, object meshes are created by getting the convex hull of each object point cloud; then, each M2T2 grasp is assigned to the nearest object mesh. A table is inferred from the point cloud by fitting a horizontal plane via RANSAC.</p>
       <figure>
-        <img src="media/you-might-not-need-a-vla/tiptop-perception.png" alt="Diagram of TiPToP's perception module" loading="lazy">
+        <img src="you-might-not-need-a-vla/tiptop-perception.png" alt="Diagram of TiPToP's perception module" loading="lazy">
         <figcaption>taken from <a href="https://tiptop-robot.github.io/implementation">https://tiptop-robot.github.io/implementation</a></figcaption>
       </figure>
       <h3>Planning</h3>
@@ -68,7 +68,7 @@
       <h2>2/ Adapting TiPToP to a humanoid</h2>
       <p>For my purposes, I wanted to adapt TiPToP to the RB-Y1 humanoid, which has two 7 DoF arms, a 6 DoF torso, a wheeled non-holonomic base, and a head camera. Instead of planning over both arms, I decided to plan over just the right arm for now, and lock the left arm in a configuration such that it wouldn’t get in the way. In TiPToP, the FR3 arm has a camera mounted on its wrist which captures the scene for perception; in my setting, the RB-Y1’s head camera served this same purpose.</p>
       <figure>
-        <img src="media/you-might-not-need-a-vla/rby1.jpg" alt="The RB-Y1 humanoid robot" loading="lazy">
+        <img src="you-might-not-need-a-vla/rby1.jpg" alt="The RB-Y1 humanoid robot" loading="lazy">
         <figcaption>the full RB-Y1</figcaption>
       </figure>
       <p>In this section, I’ll be talking about all the interesting problems I encountered, and how I ended up fixing them. The authors note that adapting TipTop from a FR3 arm with ZED cameras to a UR5e arm with RealSense cameras took them around 2-3 hours. It took me around 10-15 hours to adapt it to the RB-Y1. To me, this makes sense because 1) I’m not one of the authors so I wasn’t familiar with the system to begin with, and 2) I had to adapt not just to a new robot and a new camera, but to a completely different kind of embodiment with different camera placement.</p>

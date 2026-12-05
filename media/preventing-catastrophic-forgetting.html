@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Preventing Catastrophic Forgetting in Continual Robot Learning Settings – Lucy Cai</title>
+  <link rel="stylesheet" href="../styles.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <header id="navbar-placeholder"></header>
+  <script src="../nav.js"></script>
+
+  <main class="content">
+    <article class="post">
+      <h1>Preventing Catastrophic Forgetting in Continual Robot Learning Settings</h1>
+      <p class="post-subtitle">class project for MIT 6.7960 Deep Learning</p>
+      <p class="post-date"><time datetime="2025-12-09">December 9, 2025</time></p>
+
+      <h2>Introduction</h2>
+      <p>Catastrophic forgetting in deep neural networks is a common phenomenon that occurs when a model’s performance on prior tasks drops suddenly and signficantly when trained on a new task. The historical origins of the term “catastrophic forgetting” stretch back to McCloskey and Cohen (1989), a cognitive sciences study that was among the first to demonstrate what they called “catastrophic interference in connectionist networks” <a href="#ref_1">[1]</a>. In their paper, they explain that this occurs because neural networks represent information in a distributed manner: because weights are shared, as a model is trained on a new task, standard gradient descent will update all weights to optimize for the new task, thereby overwriting weights that were crucial for old tasks.</p>
+      <p>This is especially an issue in the context of continual learning, where we want a model to sequentially learn tasks over the course of its lifetime. In the embodied setting, for example, consider a household assistance robot deployed in a home. It may originally be pretrained with the ability to put laundry into the washing machine <a href="#ref_6">[6]</a>. Now, training the same robot to put laundry into the laundry hamper should be an easier task, as it should remember information about how to manipulate clothing. In this context, we would hope that the training of new skills allows the robot to still preserve its knowledge of past skills, so that the robot can build up an inventory of skills over time.</p>
+      <h2>Related Work</h2>
+      <p>One of the earliest surveys of catastrophic forgetting was conducted by French (1999) <a href="#ref_2">[2]</a>, in which he introduces the idea of the “sensitivity-stability dilemma”, in which learning is a tradeoff between sensitivity: the ability to learn new information fast, and stability: the ability to preserve old knowledge. He identifies several broad families of solutions to catastrophic forgetting: reducing representational overlap, and rehearsing old data.</p>
+      <p>It turns out that most modern approaches to catastrophic forgetting fall under one of these categories. Reducing representational overlap essentially aims to separate the representations of knowledge on old tasks from knowledge on new tasks. Under this family, Kirkpatrick et al <a href="#ref_3">[3]</a> introduce an algorithm called Elastic Weight Consolidation (EWC), in which the update of weights that are identified to be important for old tasks is selectively slowed down. Rehearsing old data essentially aims to retain information on old tasks by mixing in data on old tasks in with data on the new task. Under this family, Duc et al <a href="#ref_6">[6]</a> introduce a reptition-based approach to continual learning where the agent, with some probability, reviews knowledge on old tasks during training of the new task.</p>
+      <p>To our knowledge, no empirical study has been done on the effect of the number of trainable parameters on catastrophic forgetting in continual robot learning settings. This is exactly the question we hope to explore with this study: <b>does catastrophic forgetting increase with the number of parameters that are allowed to change during fine-tuning?</b> A few studies have been conducted on the effect of number of parameters during fine-tuning, though not specifically in embodied settings, where the physical environment of the robot presents new and unique challenges. Luo et al <a href="#ref_4">[4]</a> study catastrophic forgetting in large language models (LLMs) ranging from 1 billion to 7 billion parameters, where their experiments reveal that larger models are more suspectible to catastrophic forgetting. In robot settings, most research has been focused on proposing solutions (especially in the context of reinforcement learning), rather than isolating and studying the factors that contribute to catastrophic forgetting. For example, Liu et al <a href="#ref_5">[5]</a> introduce Knowledge-Compositional Reinforcement Learning (KCRL), a solution that separates parameters into task-dependent components and task-agnostic components.</p>
+      <h2>Context</h2>
+      <p>To study continual robot learning, we chose to use the context of training a 7-DoF Kuka Iiwa arm to open different types of cabinets in Drake simulation. The Kuka Iiwa arm is equipped with a two-finger gripper, which it can use to pinch the handle of the drawer and pull back to open. We imported four different types of cabinets into simulation (see Figure 1): the pretrained model is trained only on the first three cabinets, and our experiments fine-tune on the fourth.</p>
+      <div class="figure-grid cols-4">
+      <figure>
+      <img src="preventing-catastrophic-forgetting/drawer1.png" alt="Drawer 1" loading="lazy">
+      </figure>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/drawer2.png" alt="Drawer 2" loading="lazy">
+      </figure>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/drawer3.png" alt="Drawer 3" loading="lazy">
+      </figure>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/drawer4.png" alt="Drawer 4" loading="lazy">
+      </figure>
+      </div>
+      <p class="figure-grid-caption">Figure 1: drawers 1-3 are seen during training, drawer 4 is not.</p>
+      <p>In each scene, we initialize the robot in the same position (at the origin), and position the cabinet at a reachable distance away. To make the task harder, we vary the orientation of the cabinet by randomizing the yaw of the cabinet with respect to the robot up to 45 degrees (Figure 2). In this way, the robot cannot achieve 100% success just by memorizing the task.</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/yaw.png" alt="center of the cabinet (red dot) is initialized within a 45 degree cone (bounded by black lines), at a fixed radius" width="300" loading="lazy">
+      <figcaption>Figure 2: center of the cabinet (red dot) is initialized within a 45 degree cone (bounded by black lines), at a fixed radius.</figcaption>
+      </figure>
+      <p>In addition to the robot arm and the cabinet, we also add two cameras to the scene (Figure 3) in order to collect image data for the pretrained visuomotor policy. One on the robot’s wrist captures local information, while one fixed to the world captures global information.</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image4.png" alt="images from the two cameras in the scene" width="500" loading="lazy">
+      <figcaption>Figure 3: images from the two cameras in the scene.</figcaption>
+      </figure>
+      <p>Our pretrained model is Action Chunking with Transfomers <a href="#ref_8">[8]</a>, or ACT, a transformer-based model for learning robot actions from pixels and joint data. ACT uses Behavior Cloning to conduct supervised learning from human demonstrations. At each time step, the input to ACT consists of robot joint data, captured RGB images of the scene, and a randomly sampled latent variable z. With this, ACT produces an action sequence, or a sequence of the robot’s k next joint positions.</p>
+      <p>The architecture of ACT is shown in Figure 4 below. It is built as a Conditional Variational Autoencoder (CVAE), where the encoder is a transformer encoder and the decoder consists of a transformer encoder + decoder chained together. The CVAE encoder (left) is trained with robot joints and ground truth action sequence (with an added position embedding) to produce the latent variable z with mean 0. At inference time, the CVAE encoder is discarded. The CVAE decoder (right) takes in robot joints, images (which are themselves encoded with a ResNet model), and a randomly sampled z and produces the action sequence.</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image12.png" alt="architecture of Action Chunking with Transformers, a CVAE" width="700" loading="lazy">
+      <figcaption>Figure 4: architecture of Action Chunking with Transformers, a CVAE.</figcaption>
+      </figure>
+      <p>A key aspect of ACT is its idea of <i>action chunking</i>: rather than predicting the next single action to take, it produces a series of actions (Figure 5). At each time step, the policy then does <i>temporal aggregation</i>, which computes a weighted combination of the predictions for the next action to produce a single prediction. In this way, the robot is able to plan over longer horizons, recover better from failure, and move more smoothly.</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image1.png" alt="action chunking with temporal aggregation" width="300" loading="lazy">
+      <figcaption>Figure 5: action chunking with temporal aggregation.</figcaption>
+      </figure>
+      <p>To collect demonstration data for the pretrained model, we wrote a script that executes a preplanned trajectory (see video below). The trajectory consists of five stages:</p>
+      <ol>
+      <li>rotate and align gripper in front of the handle</li>
+      <li>extend forward</li>
+      <li>close gripper around the handle</li>
+      <li>pull backwards in a straight line</li>
+      <li>release gripper and retract</li>
+      </ol>
+      <figure>
+      <video autoplay loop muted playsinline width="500" aria-label="Preplanned demonstration used to generate ACT training data (90 demonstrations over three drawers)">
+      <source src="preventing-catastrophic-forgetting/drawer_demo.mp4" type="video/mp4">
+      </video>
+      <figcaption>Preplanned demonstration used to generate ACT training data (90 demonstrations over three drawers).</figcaption>
+      </figure>
+      <p>This is also roughly the trajectory we expected the pretrained model to learn. At each timestep, we collect joint data, images from the two cameras in the scene, and the next action (through the robot’s actuator), all of which are accessible through Drake simulation. The pretrained model is trained on 30 demonstrations of each of the three training drawers (90 demos total) for 1000 epochs. We used the same hyperparameters as the ACT authors, reproduced below (Figure 6).</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image9.png" alt="hyperparameters of our ACT model" width="400" loading="lazy">
+      <figcaption>Figure 6: hyperparameters of our ACT model.</figcaption>
+      </figure>
+      <p>As expected, our pretrained model demonstrated extremely high accuracy on the three training drawers (Figure 7). When evaluated on the unseen fourth drawer, its accuracy was 0%.</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image10.png" alt="table of success rates of pretrained model" width="800" loading="lazy">
+      <figcaption>Figure 7: table of success rates of pretrained model.</figcaption>
+      </figure>
+      <h2>Method</h2>
+      <p>We wanted to explore what the most effective fine-tuning method would be in preventing catastrophic forgetting. Specifically, does catastrophic forgetting increase with the number of parameters that are allowed to change during fine-tuning? To test this, we devised an experiment comparing three different fine-tuning methods: naive finetuning, layerwise finetuning, and LoRA (Low-Rank Adaptation) finetuning.</p>
+      <p><b>Naive finetuning.</b> In naive finetuning, we take the pretrained model and simply train it on the fourth drawer demos for 500 epochs. No steps are taken to preserve original model weights, and <b>100%</b> of the model parameters are allowed to change.</p>
+      <p><b>Layerwise finetuning.</b> In layerwise finetuning, we freeze all the weights of the pretrained model and unfreeze only the last linear layers of ACT’s transformer decoder. Each decoder layer has two linear layers <code>linear1</code> and <code>linear2</code>, and our pretrained model has 7 decoder layers. We explored unfreezing (1) just the last decoder layer and (2) the last two decoder layers. <code>linear1</code> projects the hidden dimension to the feedforward dimension, and <code>linear2</code> projects the feedforward dimension back to the hidden dimension. With a hidden dimension of 512 and a feedforward dimension of 3200, unfreezing just the last decoder layer gives us the below calculation:</p>
+      <p>linear1 # of params: 512 × 3200 + 3200 = 1,641,600<br> linear2 # of params: 3200 × 512 + 512 = 1,638,912<br> total # of unfrozen params: 1,641,600 + 1,638,912 = 3,260,512</p>
+      <p>With a total number of 83,910,793 parameters in the pretrained model, this gives us that around <b>3.91%</b> of the model parameters are allowed to change.</p>
+      <p>We implemented layerwise finetuning by injecting the following function right before training:</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image3.png" alt="Freezing all model params except for the last decoder layer" width="400" loading="lazy">
+      <figcaption>Figure 8: Freezing all model params except for the last decoder layer.</figcaption>
+      </figure>
+      <p><b>LoRA finetuning.</b> In LoRA finetuning, we implemented the method from LoRA: Low-Rank Adaptation of Large Language Models <a href="#ref_7">[7]</a>. In this paper, Hu, Shen et al introduce a fine-tuning technique where pretrained model weights are frozen and trainable low rank decomposition matrices are injected into the transformer layers. In a standard transformer linear layer, the weights W are represented by</p>
+      <p>y = W x,</p>
+      <p>where y ∈ ℝ<sup>d_out</sup>, x ∈ ℝ<sup>d_in</sup>, and W ∈ ℝ<sup>d_out × d_in</sup>. For regular full finetuning, all d<sub>out</sub> × d<sub>in</sub> parameters of W are trainable. In LoRA, instead of retraining all of W, we freeze W and instead train a change in weights ΔW where</p>
+      <p>W<sub>new</sub> = W + ΔW</p>
+      <p>and ΔW is parameterized by low-rank matrices A, B:</p>
+      <p>ΔW = A B</p>
+      <p>where A ∈ ℝ<sup>d_out × r</sup>, B ∈ ℝ<sup>r × d_in</sup>, and r ≪ d<sub>in</sub>, d<sub>out</sub>. This way, instead of training d<sub>out</sub> × d<sub>in</sub> new weights, LoRA only trains r (d<sub>in</sub> + d<sub>out</sub>) weights. Not only does this remediate catastrophic forgetting by making only small changes to the model, but it also drastically reduces the compute required to finetune large models. While our ACT model contains 83 million parameters, this especially makes a difference in training large language models such as GPT-3 which contains 175 billion parameters. In the authors’ experiments, using LoRA gave an equal or better performance to regular finetuning, while reducing the number of trainable parameters by 10,000 times and reducing GPU memory requirement by 3 times. In our own experiments, printing out the percentage of trainable parameters during training gives us that only <b>0.17%</b> of the model parameters are allowed to change—magnitudes of difference even from layerwise finetuning.</p>
+      <p>We implemented LoRA using the PEFT (Parameter Efficient Fine Tuning) HuggingFace library, which automatically wraps specified linear layers with LoRA layers to do LoRA finetuning. Here, we target the linear encoder/decoder layers and attention out-projection layers (Figure 9).</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image5.png" alt="LoRA implementation with peft" width="400" loading="lazy">
+      <figcaption>Figure 9: LoRA implementation with peft.</figcaption>
+      </figure>
+      <p>In each of the three fine-tuning methods, we trained for 500 epochs and collected checkpoints every 50 epochs. To compare their results against one another, we evaluated performance at epochs 0 (after just one epoch), 50, 250, and 500. Evaluation consists of rolling out the policy 10 times on each of the four drawers, and collecting overall success rate on the three training drawers as well as the fourth. A “success” is counted if the drawer is open at the end of the episode.</p>
+      <h2>Results and Discussion</h2>
+      <p><b>Naive finetuning.</b> These results are exactly what we would expect, demonstrating catastrophic forgetting. The naively finetuned model can still perform well on the old task (90% sucess) after a single finetuning epoch, but quickly drops to 0% somewhere before 50 epochs. On the new task, the model performs badly after a single epoch (0% success), but quickly achieves 100% success somewhere before 50 epochs. As all of the model weights are getting optimized for the new drawer, its performance on the new drawer quickly improves, while its performance on the old drawers quickly degrades.</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image14.png" alt="naive finetuning performance" width="400" loading="lazy">
+      <figcaption>Figure 10: naive finetuning performance.</figcaption>
+      </figure>
+      <p><b>Layerwise finetuning.</b> We see interesting behavior in this experiment. In unfreezing just the last decoder layer, we see that the model’s performance on the old drawers stays at 100% even through all 500 finetuning epochs, suggesting that the model retained perfect knowledge of the old task. Its performance on the new drawer fluctuates around between 0% and 20%, indicating poor learning of the new task. One reason why this might occur is that perhaps unfreezing just the last decoder layer doesn’t give the model enough representational flexibility to learn the new task. Features of the drawer geometry and action abstractions needed to interact with it may be largely encoded in the earlier layers in the network. Thus, keeping most of the network frozen may constrain the model to only act in the feature space of the old task, explaining the behavior here. This result demonstrates a core tradeoff in finetuning: that aggressively freezing parameters may be effective in preserving old knowledge, but severely restricts adaptation to new settings.</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image8.png" alt="one layer finetuning performance" width="400" loading="lazy">
+      <figcaption>Figure 11: one layer finetuning performance.</figcaption>
+      </figure>
+      <p>In unfreezing the last two decoder layers, we again see some interesting behavior in that allowing this extra layer of trainable parameters immediately caused the model to completely forget knowledge of the old task. Even after just one epoch, success rate on the old task plummets to 0% and stays there. The model seems to learn the new task more effectively, however, reaching a peak success rate of 80% at 250 epochs. These results suggest that allowing that extra trainable layer provided the model with enough flexibility to adapt to the new task, but at the expense of the complete loss of previously learned behavior. Further extrapolating tells us that the second-to-last decoder layer may have been crucial in decoding task-relevant representations, and unfreezing this layer allowed these crucial weights to be rewritten.</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image7.png" alt="two layer finetuning performance" width="400" loading="lazy">
+      <figcaption>Figure 12: two layer finetuning performance.</figcaption>
+      </figure>
+      <p><b>LoRA finetuning.</b> These results actually look similar to the two-layer finetuning case. Again, the model’s performance on old tasks drops immediately to 0% and stays there, while its performance on the new task steadily increases to 50%. In LoRA finetuning, we target all linear layers in the encoder and decoder, some of which may have been crucial in representing the old task. Still, it is surprising to see a 0% success rate on the old task after one epoch, as LoRA makes only very small changes to model weights.</p>
+      <figure>
+      <img src="preventing-catastrophic-forgetting/image11.png" alt="LoRA performance" width="400" loading="lazy">
+      <figcaption>Figure 13: LoRA performance.</figcaption>
+      </figure>
+      <p>I originally devised these experiments expecting to see a simple pattern: that the more trainable model parameters there are during finetuning, the more catastrophic forgetting is demonstrated. I had expected to see naive finetuning, with 100% trainable weights, demonstrate the most catastrophic forgetting, followed by two layer finetuning at 7.8% trainable weights, one layer finetuning at 3.91% trainable weights, and finally LoRA finetuning at 0.17% trainable weights. However, these results actually revealed deeper nuances, suggesting that choosing the right parameters to finetune makes a much bigger difference than simply choosing less of them.</p>
+      <h2>Limitations and Future Work</h2>
+      <p>With this new insight, it may be interesting in the future to conduct a study that selectively unfreezes different layers in the model and evaluates its resulting catastrophic forgetting, which would reveal which layers in the model are most crucial in the knowledge of a certain task.</p>
+      <p>There are also a variety of other reasons why these experiments might have yielded unexpected results. One is that the drawer opening task itself may have been too difficult, especially with varying orientations of the cabinet. The specific location of the global camera was positioned in a place where the robot arm sometimes blocks the camera’s view of the actual gripper/handle interaction, making it hard for a policy to predict a good action. Also, between the pretrained model and its finetuning epochs, I did not save the state of the optimizer, which may have led to unstable and unpredictable momentum and learning rates. Finally, I did not reduce the learning rate between pretraining and finetuning (both at 1e-5), which may have led to instability in finetuning.</p>
+      <hr>
+      <h2 id="references">References</h2>
+      <p id="ref_1">[1] McCloskey, M., & Cohen, N. J. (1989). <i>Catastrophic interference in connectionist networks: The sequential learning problem</i>. In G. H. Bower (Ed.), <i>The psychology of learning and motivation</i> (Vol. 24, pp. 109–165). Academic Press. <a href="https://www.sciencedirect.com/science/chapter/bookseries/abs/pii/S0079742108605368">Link</a></p>
+      <p id="ref_2">[2] French, R. M. (1999). <i>Catastrophic forgetting in connectionist networks</i>. Trends in Cognitive Sciences, 3(4), 128–135. <a href="https://www.sciencedirect.com/science/article/abs/pii/S1364661399012942">Link</a></p>
+      <p id="ref_3">[3] Kirkpatrick, J., Pascanu, R., Rabinowitz, N., et al. (2017). <i>Overcoming catastrophic forgetting in neural networks</i>. Proceedings of the National Academy of Sciences (PNAS). <a href="https://arxiv.org/pdf/1612.00796">Link</a></p>
+      <p id="ref_4">[4] Luo, Y., Yang, Z., et al. (2023). <i>An Empirical Study of Catastrophic Forgetting in Large Language Models During Continual Fine-tuning</i>. arXiv preprint. <a href="https://arxiv.org/pdf/2308.08747">Link</a></p>
+      <p id="ref_5">[5] Liu, W., Yao, W., Yang, K., Ren, L., & Sun, C. (2025). <i>Overcoming catastrophic forgetting in robotic manipulation via knowledge-compositional reinforcement learning</i>. Neurocomputing. <a href="https://www.sciencedirect.com/science/article/abs/pii/S0925231225024725">Link</a></p>
+      <p id="ref_6">[6] Duc, T. N., et al. (2022). <i>Repetition-Based Approach for Task Adaptation in Imitation Learning</i>. Frontiers in Neurorobotics. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9502931/">Link</a></p>
+      <p id="ref_7">[7] Hu, E., Shen, Y., et al. (2021). <i>LoRA: Low-Rank Adaptation of Large Language Models</i>. arXiv preprint. <a href="https://arxiv.org/pdf/2106.09685">Link</a></p>
+      <p id="ref_8">[8] Zhao, T. Z., et al. (2023). <i>Learning Fine-Grained Bimanual Manipulation with Low-Cost Hardware</i>. arXiv preprint. <a href="https://arxiv.org/pdf/2304.13705">Link</a></p>
+    </article>
+  </main>
+</body>
+</html>

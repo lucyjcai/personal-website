@@ -4,7 +4,7 @@
 Usage (run from the repo root):
     python3 tools/paper_to_post.py path/to/main.tex my-post-slug 2026-05-12 "optional subtitle"
 
-Writes <slug>.html and media/<slug>/ (figures, shrunk for the web), then prints
+Writes media/<slug>.html and media/<slug>/ (figures, shrunk for the web), then prints
 the <li> to paste into blog.html. Needs pandoc and ffmpeg on the PATH.
 """
 import datetime, html, os, re, subprocess, sys, tempfile
@@ -208,7 +208,7 @@ def main(tex_path, slug, date, subtitle=None):
         path = next(p for p in (os.path.join(tex_dir, c) for c in candidates) if os.path.isfile(p))
         name = convert_image(path, media_dir, angle)
         w, h = (1, 1) if name.endswith('.svg') else image_size(os.path.join(media_dir, name))
-        return f'<img src="{media_dir}/{name}" alt="{alt}" loading="lazy">', round(w / h, 3)
+        return f'<img src="{slug}/{name}" alt="{alt}" loading="lazy">', round(w / h, 3)
 
     label_to_fig = {}
     for n, fig in enumerate(figures, 1):
@@ -285,12 +285,12 @@ def main(tex_path, slug, date, subtitle=None):
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{plain(title)} – Lucy Cai</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="../styles.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
   <header id="navbar-placeholder"></header>
-  <script src="nav.js"></script>
+  <script src="../nav.js"></script>
 
   <main class="content">
     <article class="post">
@@ -303,11 +303,11 @@ def main(tex_path, slug, date, subtitle=None):
 </body>
 </html>
 '''
-    with open(slug + '.html', 'w') as f:
+    with open(os.path.join('media', slug + '.html'), 'w') as f:
         f.write(page)
-    print(f'wrote {slug}.html and {media_dir}/ ({len(figures)} figures, {tcount[0]} tables, {len(bib_keys)} references)')
+    print(f'wrote media/{slug}.html and {media_dir}/ ({len(figures)} figures, {tcount[0]} tables, {len(bib_keys)} references)')
     print('Add this to blog.html (newest first):')
-    print(f'      <li>\n        <a href="{slug}.html">{title}</a>\n        <time datetime="{date}">{pretty_date}</time>\n      </li>')
+    print(f'      <li>\n        <a href="media/{slug}.html">{title}</a>\n        <time datetime="{date}">{pretty_date}</time>\n      </li>')
 
 
 if __name__ == '__main__':

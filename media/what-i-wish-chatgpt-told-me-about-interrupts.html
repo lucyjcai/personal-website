@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>What I Wish ChatGPT Told Me About Interrupts – Lucy Cai</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="../styles.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
   <header id="navbar-placeholder"></header>
-  <script src="nav.js"></script>
+  <script src="../nav.js"></script>
 
   <main class="content">
     <article class="post">
@@ -30,7 +30,7 @@
       <h2>From Vivado</h2>
       <p>To enable interrupts in Vivado, double-click on the processor in the block diagram and go to the “Interrupts” tab on the left. Then, enable “Fabric Interrupts” and “IRQ_F2P[15:0]”.</p>
       <figure>
-        <img src="media/what-i-wish-chatgpt-told-me-about-interrupts/vivado-interrupt-settings.png" alt="Vivado processor settings with Fabric Interrupts and IRQ_F2P[15:0] enabled" loading="lazy">
+        <img src="what-i-wish-chatgpt-told-me-about-interrupts/vivado-interrupt-settings.png" alt="Vivado processor settings with Fabric Interrupts and IRQ_F2P[15:0] enabled" loading="lazy">
       </figure>
       <p>This enables a 16-bit interrupt port from the PL. If you have more than one interrupt signal, connect them with a Concat block and wire them into the IRQ_F2P port. Critically, you’ll see in the “ID” column that the IRQ IDs are [91:84], [68:61], with 61 the LSB. This means that you want your first interrupt to have IRQ ID 61, your second interrupt to have ID 62, etc. Some sources [2] say that Vivado flipped the bits for them, so that the first interrupt has IRQ ID 91. This wasn’t the case for me, but could be worth a try if your interrupts aren’t showing up and you’re out of other options.</p>
       <p>You may see that double-clicking on the <em>IRQ_F2P</em> port on the processor brings up a popup that tells you that the interrupt sensitivity is Auto: LEVEL_HIGH. If your interrupts are edge-triggered instead of level-high, don’t worry about this-- the device tree entry you write for your device will overwrite this. Note that the Zynq-7000 only supports edge-triggered and level-high interrupts on the SPI PL ports [3, table 7.4].</p>
@@ -38,7 +38,7 @@
       <h2>From Device Tree - Petalinux</h2>
       <p>This is the most important and hardest part to get right. To register your device in the device tree as one that generates interrupts, you need to add an entry to the <em>system-user.dtsi</em> file in your petalinux project. If the file doesn’t already exist, create it under <em>/project-spec/meta-user/recipes-bsp/device-tree/files</em>. Here’s what mine ended up looking like:</p>
       <figure>
-        <img src="media/what-i-wish-chatgpt-told-me-about-interrupts/device-tree-entry.png" alt="Device tree entry for the custom device inside &amp;amba_pl" loading="lazy">
+        <img src="what-i-wish-chatgpt-told-me-about-interrupts/device-tree-entry.png" alt="Device tree entry for the custom device inside &amp;amba_pl" loading="lazy">
       </figure>
       <p><strong>IMPORTANT:</strong> To register the generic-uio driver, you need to include “uio_pdrv_genirq.of_id=generic-uio“ in your boot args. [4] Here, I brought in all the other arguments from my <em>system-conf.dtsi</em> file as well just to be safe.</p>
       <p>I wrapped my entry inside <em>&amp;amba_pl</em> to tell the device tree that my device is coming from the PL. Within the entry itself, you need five parameters: “compatible,” “interrupt-parent,” “reg,” “interrupts,” and “status.”</p>
@@ -54,7 +54,7 @@
       <h2>From Linux</h2>
       <p>On Linux, you can see if your device is getting registered via the <em>/proc/interrupts</em> file. If so, you should see the name of your device and an entry that looks like the following:</p>
       <figure>
-        <img src="media/what-i-wish-chatgpt-told-me-about-interrupts/proc-interrupts.png" alt="The device’s line in /proc/interrupts" loading="lazy">
+        <img src="what-i-wish-chatgpt-told-me-about-interrupts/proc-interrupts.png" alt="The device’s line in /proc/interrupts" loading="lazy">
       </figure>
       <p>The first column is the IRQ ID that Linux assigns to your device. The second and third columns are the number of interrupts received by CPU0 and CPU1 (here I have 588 interrupts already counted). The fourth column is the name of the interrupt handler. The fifth column is the GIC IRQ ID, which is distinct from the Linux-assigned ID. Note here that I assigned the device ID 29 in the device-tree, so it shows up at 29 + 32 = 61 here, the LSB of the IRQ_F2P port-- which is exactly what we want for the first interrupt. The sixth column is the type of interrupt, mine is edge-triggered. The seventh column is the name of your device, in this case “bram_reader.”</p>
       <p>It may be helpful for you to check out <em>/proc/stat</em> or <em>/proc/irq/{Linux_ID}/spurious</em> if you have a suspicion that your interrupt handler isn’t working. This wasn’t helpful for me though since GIC is pretty reliable.</p>
@@ -70,7 +70,7 @@
       </blockquote>
       <p>Now you can write code to react to the interrupt however you want, after each <em>read()</em> and before each <em>write()</em>. See a super simple Python example below, where I just print the total number of interrupts received after each interrupt:</p>
       <figure>
-        <img src="media/what-i-wish-chatgpt-told-me-about-interrupts/userspace-code.png" alt="Userspace code that reads /dev/uio to count interrupts" loading="lazy">
+        <img src="what-i-wish-chatgpt-told-me-about-interrupts/userspace-code.png" alt="Userspace code that reads /dev/uio to count interrupts" loading="lazy">
       </figure>
       <p><strong>IMPORTANT:</strong> If you’re seeing only 1 interrupt registered in <em>/proc/interrupts</em> but you’re pretty sure your hardware is sending more than that, it’s very likely that the interrupt line is disabled. Just write 1 to the device file to enable it again.</p>
       <hr>

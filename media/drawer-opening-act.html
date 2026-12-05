@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Generalizable Drawer Opening via Action Chunking – Lucy Cai</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="../styles.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
   <header id="navbar-placeholder"></header>
-  <script src="nav.js"></script>
+  <script src="../nav.js"></script>
 
   <main class="content">
     <article class="post">
@@ -34,15 +34,15 @@
       <p><strong>Drawer:</strong> We selected three distinct cabinet models (IDs 31, 53, and 52) adapted from the URDFormer dataset [<a href="#ref-4">4</a>]. While all cabinets share uniform dimensions of 1m by 1m by 1m, they feature varying drawer and door configurations to test the policy’s generalization capabilities. To simplify the tasks, we only consider opening the top-most drawer.</p>
       <div class="figure-grid cols-3" id="fig-1">
       <figure>
-        <img src="media/drawer-opening-act/drawer1.png" alt="(a) Label 31" loading="lazy">
+        <img src="drawer-opening-act/drawer1.png" alt="(a) Label 31" loading="lazy">
         <figcaption>(a) Label 31</figcaption>
       </figure>
       <figure>
-        <img src="media/drawer-opening-act/drawer2.png" alt="(b) Label 53" loading="lazy">
+        <img src="drawer-opening-act/drawer2.png" alt="(b) Label 53" loading="lazy">
         <figcaption>(b) Label 53</figcaption>
       </figure>
       <figure>
-        <img src="media/drawer-opening-act/drawer3.png" alt="(c) Label 62" loading="lazy">
+        <img src="drawer-opening-act/drawer3.png" alt="(c) Label 62" loading="lazy">
         <figcaption>(c) Label 62</figcaption>
       </figure>
       </div>
@@ -53,11 +53,11 @@
       <p><strong>Scripted Inverse Kinematic Interpolation</strong> between predefined poses (Primary dataset). To generate high-precision, kinematically consistent data, we use a Jacobian-based control. We define key operation poses (i.e., pre-grasp, grasp, goal) and compute the necessary joint velocity using the pseudo-inverse of the Jacobian. To ensure robust motion planning, we also introduce a damping factor that mitigates numerical instability near kinematic singularities and the null-space project to optimize for joint limit avoidance without affecting the primary end-effector trajectory.</p>
       <div class="figure-grid same-height" id="fig-2">
       <figure style="flex-grow: 1.333">
-        <img src="media/drawer-opening-act/xbox.jpg" alt="(a) Xbox" loading="lazy">
+        <img src="drawer-opening-act/xbox.jpg" alt="(a) Xbox" loading="lazy">
         <figcaption>(a) Xbox</figcaption>
       </figure>
       <figure style="flex-grow: 1.048">
-        <img src="media/drawer-opening-act/spacemouse.jpg" alt="(b) Spacemouse" loading="lazy">
+        <img src="drawer-opening-act/spacemouse.jpg" alt="(b) Spacemouse" loading="lazy">
         <figcaption>(b) Spacemouse</figcaption>
       </figure>
       </div>
@@ -66,7 +66,7 @@
       <p>As an attempt at smoother teleoperation, we developed another teleop system with the Spacemouse as well, a mouse that responds to six different dimensions of input. Each of these input dimensions is mapped to each of the six different spatial velocity dimensions of the end effector, and we used a pseudo-inverse controller to convert commanded velocities to actuator inputs. While this teleop system did indeed generate smooth trajectories, it proved to be extremely unintuitive to operate, and we were ultimately unable to learn how to use it well enough to achieve the desired trajectories. Moreover, the pseudo-inverse controller made the arm extremely suspectible to unpredictable behavior near singularities, which were hard to avoid.</p>
       <p><strong>Rapidly-exploring Tree (RRT)</strong>. We added RRT planning to compute collision-free motions between key poses. This capability was not required in our current setup, but valuable for future scenarios involving obstacles. Although this method successfully produced feasible trajectories, they lacked the kinematic smoothness of the preplanned Jacobian-based motions. For the drawer-opening task, the handle and drawer are rigid, requiring a perfectly linear pulling path to avoid slippage. Although the arm successfully opened the drawer in every data episode we trained the policy on, small variations in the trajectory caused the gripper to shift and open during motion.</p>
       <figure id="fig-3">
-        <img src="media/drawer-opening-act/ACT_architecture.png" alt="ACT model architecture" loading="lazy">
+        <img src="drawer-opening-act/ACT_architecture.png" alt="ACT model architecture" loading="lazy">
         <figcaption>Fig. 3. ACT model architecture</figcaption>
       </figure>
       <h3 id="act-architecture">C. ACT Architecture</h3>
@@ -74,7 +74,7 @@
       <p>At each timestep, ACT receives the current robot joint state, RGB images of the scene, and a sampled latent variable z. Conditioned on these inputs, the model predicts an action chunk, a sequence of the robot’s next <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math> target joint positions.</p>
       <p>Below, we outline the modifications required to adapt ACT for the Kuka Iiwa in Drake simulation. The major differences are in the robot embodiment and the rollout environment: the original ACT is designed for two 6 DoF ViperX arms with grippers, while our setup involves a single 7-DoF IIWA arm with a gripper. While ACT was originally written to be deployed either in MuJoCo simulation or in real life via their ALOHA system, our policy needs to be rolled out in Drake simulation, which uses an entirely different framework of controls and commands. These distinctions necessitate revisions to ACT’s state representation, action parameterization, and inference pipeline.</p>
       <figure id="fig-4">
-        <img src="media/drawer-opening-act/cameras.png" alt="Camera Viewpoints" loading="lazy">
+        <img src="drawer-opening-act/cameras.png" alt="Camera Viewpoints" loading="lazy">
         <figcaption>Fig. 4. Camera Viewpoints</figcaption>
       </figure>
       <p><strong>State Dimension</strong>. In ACT’s model architecture, various layers project to and from the state dimension, which was hardcoded to be 14 in their original code. We adapted this to be a changeable parameter and made it 8 for our task.</p>
@@ -98,7 +98,7 @@
       </ul></li>
       </ul>
       <figure id="fig-5">
-        <img src="media/drawer-opening-act/yaw.png" alt="The center of the cabinet (red dot) is initialized within a 90 degree cone (bounded by black lines), at a fixed radius." loading="lazy">
+        <img src="drawer-opening-act/yaw.png" alt="The center of the cabinet (red dot) is initialized within a 90 degree cone (bounded by black lines), at a fixed radius." loading="lazy">
         <figcaption>Fig. 5. The center of the cabinet (red dot) is initialized within a 90 degree cone (bounded by black lines), at a fixed radius.</figcaption>
       </figure>
       <h3 class="unnumbered" id="experiment-a-compute-and-data-scaling">Experiment A: Compute and Data Scaling</h3>
@@ -112,11 +112,11 @@
       <p>We investigate how the method of data collection influences the quality of the learned policy. We train separate policies on datasets of equal size (30 trajectories) generated via each of the three strategies detailed in Section 3B. We evaluate each policy under both "Easy" and "Hard" protocols to see which data source yields the most robust behavior.</p>
       <div class="figure-grid" id="fig-6">
       <figure>
-        <img src="media/drawer-opening-act/exp1.png" alt="(a) Line graph of success rate of the model as number of training epochs vary and number of demonstrations per drawer vary." loading="lazy">
+        <img src="drawer-opening-act/exp1.png" alt="(a) Line graph of success rate of the model as number of training epochs vary and number of demonstrations per drawer vary." loading="lazy">
         <figcaption>(a) Line graph of success rate of the model as number of training epochs vary and number of demonstrations per drawer vary.</figcaption>
       </figure>
       <figure>
-        <img src="media/drawer-opening-act/exp2.png" alt="(b) Success rate of the model in each of the Easy and Hard tasks, when provided with data collected from one of the three methods" loading="lazy">
+        <img src="drawer-opening-act/exp2.png" alt="(b) Success rate of the model in each of the Easy and Hard tasks, when provided with data collected from one of the three methods" loading="lazy">
         <figcaption>(b) Success rate of the model in each of the Easy and Hard tasks, when provided with data collected from one of the three methods</figcaption>
       </figure>
       </div>

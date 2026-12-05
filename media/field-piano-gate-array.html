@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Field Piano Gate Array – Lucy Cai</title>
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="../styles.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
   <header id="navbar-placeholder"></header>
-  <script src="nav.js"></script>
+  <script src="../nav.js"></script>
 
   <main class="content">
     <article class="post">
@@ -41,7 +41,7 @@
       <p>First, we run the sobel X and Y filtered camera input through a sobel masking module, which, given a pixel, first converts it from RGB to YCrCb color. Then, if the luminance Y of the pixel is greater than the threshold <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>10</mn><mi>′</mi><mi>b</mi><mn>0</mn><mi>_</mi><mn>000</mn><mi>_</mi><mn>111</mn><mi>_</mi><mn>111</mn><mo>,</mo></mrow><annotation encoding="application/x-tex">10&#39;b0\_000\_111\_111,</annotation></semantics></math> the pixel gets mapped to 1. Otherwise, it gets mapped to 0. We chose this threshold to most clearly match the luminance of the piano key boundaries, so that background noise is optimally reduced. See an example of the output of this module in Figure 2.</p>
       <p>Upon reset, the user turns on sw[8], which captures two static images, one of the masked sobel X image and one of the masked sobel Y image. These two images get saved to two different BRAMs on the top camera FPGA, from which we then run an image processing algorithm to detect the placement of the lines.</p>
       <figure id="fig-1">
-        <img src="media/field-piano-gate-array/wholesetup.jpg" alt="Entire setup of our system with both FPGA’s." loading="lazy">
+        <img src="field-piano-gate-array/wholesetup.jpg" alt="Entire setup of our system with both FPGA’s." loading="lazy">
         <figcaption>Fig. 1. Entire setup of our system with both FPGA’s.</figcaption>
       </figure>
       <h3 id="detecting-key-boundaries">B. Detecting Key Boundaries</h3>
@@ -51,13 +51,13 @@
       <p>The second limitation is that the key boundary lines are not completely straight– each one has a slight curve to it, so that the hcount of the top of a vertical key boundary may be several pixels off from the hcount of its center. To mitigate this, we chose to use a camera with the least fisheye lens effect. If, once integrating everything together, we still find this to be an issue, we may consider extending our algorithm to add an averaging step. For example, with the vertical key boundaries, instead of taking the first row with 13 clusters to be the key boundaries (which will occur near the very top of the piano), we can keep track of every row with 13 clusters, and average their results.</p>
       <div class="figure-grid cols-3" id="fig-2">
       <figure>
-        <img src="media/field-piano-gate-array/raw-camera-FPGA.jpg" alt="Raw camera input, masked sobel x filter, and masked sobel y filter." loading="lazy">
+        <img src="field-piano-gate-array/raw-camera-FPGA.jpg" alt="Raw camera input, masked sobel x filter, and masked sobel y filter." loading="lazy">
       </figure>
       <figure>
-        <img src="media/field-piano-gate-array/sobel-x-FPGA.jpg" alt="Raw camera input, masked sobel x filter, and masked sobel y filter." loading="lazy">
+        <img src="field-piano-gate-array/sobel-x-FPGA.jpg" alt="Raw camera input, masked sobel x filter, and masked sobel y filter." loading="lazy">
       </figure>
       <figure>
-        <img src="media/field-piano-gate-array/sobel-y-FPGA.jpg" alt="Raw camera input, masked sobel x filter, and masked sobel y filter." loading="lazy">
+        <img src="field-piano-gate-array/sobel-y-FPGA.jpg" alt="Raw camera input, masked sobel x filter, and masked sobel y filter." loading="lazy">
       </figure>
       </div>
       <p class="figure-grid-caption">Fig. 2. Raw camera input, masked sobel x filter, and masked sobel y filter.</p>
@@ -83,10 +83,10 @@
       <p>Realize that this implementation is scalable and allows us the freedom to set <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math> to any number in the set <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>2</mn><mo>,</mo><mn>3</mn><mo>,</mo><mn>4</mn><mo>,</mo><mn>5</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">\{1, 2, 3, 4, 5\}</annotation></semantics></math> for finger detection, if we so desire.</p>
       <div class="figure-grid" id="fig-3">
       <figure>
-        <img src="media/field-piano-gate-array/k-means.jpg" alt="Three note detection via -means." loading="lazy">
+        <img src="field-piano-gate-array/k-means.jpg" alt="Three note detection via -means." loading="lazy">
       </figure>
       <figure>
-        <img src="media/field-piano-gate-array/com.jpg" alt="Three note detection via -means." loading="lazy">
+        <img src="field-piano-gate-array/com.jpg" alt="Three note detection via -means." loading="lazy">
       </figure>
       </div>
       <p class="figure-grid-caption">Fig. 3. Three note detection via <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math>-means.</p>
@@ -110,7 +110,7 @@
       <h3 id="pulse-width-modulation">D. Pulse-Width Modulation</h3>
       <p>Given the final mixed chord value which we wish to output as audio, we pass it through a PWM module to convert the sine-wave signal to a square-wave signal. This signal is then passed to the digital-to-analog converter present on the FPGA in the form of a headphone jack, from where the audio is then output.</p>
       <figure id="fig-4">
-        <img src="media/field-piano-gate-array/Final-Project-Block-Diagram.png" alt="Block diagram for the entire system. Blue blocks denote modules repurposed from past labs, orange blocks denote new modules written for this project, purple blocks denote memory allocation, green blocks denote communication between the FPGAs, and red blocks are used for audio output." loading="lazy">
+        <img src="field-piano-gate-array/Final-Project-Block-Diagram.png" alt="Block diagram for the entire system. Blue blocks denote modules repurposed from past labs, orange blocks denote new modules written for this project, purple blocks denote memory allocation, green blocks denote communication between the FPGAs, and red blocks are used for audio output." loading="lazy">
         <figcaption>Fig. 4. Block diagram for the entire system. Blue blocks denote modules repurposed from past labs, orange blocks denote new modules written for this project, purple blocks denote memory allocation, green blocks denote communication between the FPGAs, and red blocks are used for audio output.</figcaption>
       </figure>
       <h2 id="side-camera">V. Side Camera</h2>
@@ -121,7 +121,7 @@
       <p>We utilized Serial Peripheral Interface (SPI) to transfer bits of data from the top camera FPGA, in our case, the Controller, to the side camera FPGA, the Peripheral. The top camera will communicate the three-note chord, each note represented by 4-bits for a 12-bit long message.</p>
       <p>The top camera, after tracking and assigning center of mass values to the three fingers, will identify the three notes of the chord that the fingers are hovering above. Each note is encoded as described in Section 2.C, identified as the thumb, middle finger, and pinky finger and encoded in the order of thumb note, middle note, and pinky note. After assignment, SPI transmission will be triggered per 1 MHz (once each 1 million clock cycles), and using a 50% duty cycle, each bit will be held on the line for 20 clock cycles (10 cycles high and 10 cycles low). This number was determined as the clock runs at 74.25 MHz, so the transmission must finish before this maximum time. Thus, to optimize for speed as we wish to have no identifiable delay, we found that 20 clock cycles were the smallest number to quickly transfer data. The Chip Select (CS) line will be held low for the duration of the transmission, allowing the Peripheral FPGA to know when the transmission itself is occurring. New bit values will be put on the Controlled Out Peripheral In (COPI) line on the falling edge of the Data Clock (DCLK). Bits are sent out by the most significant bit (MSB) first.</p>
       <figure id="fig-5">
-        <img src="media/field-piano-gate-array/PMODB.png" alt="PMODB diagram." loading="lazy">
+        <img src="field-piano-gate-array/PMODB.png" alt="PMODB diagram." loading="lazy">
         <figcaption>Fig. 5. PMODB diagram.</figcaption>
       </figure>
       <p>A four-wire connection is made between the top camera and side camera FPGA using PMODB connections as described in Figure 5 above. The GND pins are connected for synchronization purposes, and the additional wires to connect the output of the top camera DCLK, CS, COPI into inputs as DCLK, CS, and CIPO respectively. On the side camera FPGA side, when the CS line is pulled low, it begins to read from the transmission, sampling on the rising edge of the DCLK. Once all 12 bits are sent and sampled, the CS line should be pulled high and the side camera utilizes the values sent over the line to determine the notes played.</p>
