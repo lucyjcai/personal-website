@@ -192,3 +192,101 @@ html {
   border-top: 1px solid #ddd;
   margin: 3rem 0 2rem;
 }
+
+.post blockquote {
+  margin: 1.5rem 0;
+  padding: 0.25rem 1.25rem;
+  border-left: 3px solid #ddd;
+  color: #555;
+  font-size: 0.95rem;
+}
+
+.post-abstract {
+  margin: 0 0 1rem;
+  padding: 0.25rem 1.25rem;
+  background: #f6f6f6;
+  border-radius: 6px;
+  font-size: 0.95rem;
+}
+
+.post-note,
+.post-keywords {
+  font-size: 0.9rem;
+  color: #666;
+  margin-bottom: 2rem;
+}
+
+.post math[display="block"] {
+  margin: 1.25rem 0;
+  font-size: 1.1em;
+  overflow-x: auto;
+}
+
+.post .table-scroll {
+  overflow-x: auto;
+  margin: 0 0 2rem;
+}
+
+.post .table-caption,
+.post .figure-grid-caption {
+  font-size: 0.9rem;
+  color: #888;
+  text-align: center;
+}
+
+.post .table-caption {
+  margin: 2rem 0 0.5rem;
+}
+
+.post .figure-grid-caption {
+  margin: 0.5rem 0 2rem;
+}
+
+.post table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.post th,
+.post td {
+  padding: 0.4rem 0.6rem;
+  text-align: center;
+  border-bottom: 1px solid #eee;
+}
+
+.post thead th {
+  border-bottom: 1px solid #bbb;
+}
+
+.post tfoot td {
+  border-top: 1px solid #bbb;
+  border-bottom: none;
+  font-style: italic;
+}
+
+.post .figure-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 2rem 0 0;
+}
+
+.post .figure-grid.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.post .figure-grid.same-height {
+  display: flex;
+}
+
+.post .figure-grid.same-height figure {
+  flex-basis: 0;
+  min-width: 0;
+}
+
+.post .figure-grid figure {
+  margin: 0;
+}

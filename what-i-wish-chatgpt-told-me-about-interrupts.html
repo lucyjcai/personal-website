@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>What I Wish ChatGPT Told Me About Interrupts – Lucy Cai</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <header id="navbar-placeholder"></header>
+  <script src="nav.js"></script>
+
+  <main class="content">
+    <article class="post">
+      <h1>What I Wish ChatGPT Told Me About Interrupts</h1>
+      <p class="post-subtitle">from my FPGA work with Blackrock Neurotech</p>
+      <p class="post-date"><time datetime="2025-08-27">August 27, 2025</time></p>
+
+      <p>Below, I’ve written out my entire process for generating PL-to-PS interrupts, starting with Vivado and ending with the userspace. Here are the specifications for my specific use-case:</p>
+      <ul>
+      <li><p>Pynq-Z1 board, in the Zynq-7000 SoC family</p>
+      </li>
+      <li><p>Generating PL-to-PS edge-triggered interrupts from a custom non-memory-mapped IP block on the PL</p>
+      </li>
+      <li><p>Interrupt signal directly wired to processor (no AXI interrupt controller or AXI GPIO)</p>
+      </li>
+      </ul>
+      <p>Although this guide should hopefully be helpful and applicable to others with different hardware/use cases as well. Pay particular attention to the <strong>IMPORTANT</strong> blocks, which essentially are the result of bugs that I got stuck on, and their fixes. I’ve also included sources at the end.</p>
+      <h2>From Vivado</h2>
+      <p>To enable interrupts in Vivado, double-click on the processor in the block diagram and go to the “Interrupts” tab on the left. Then, enable “Fabric Interrupts” and “IRQ_F2P[15:0]”.</p>
+      <figure>
+        <img src="media/what-i-wish-chatgpt-told-me-about-interrupts/vivado-interrupt-settings.png" alt="Vivado processor settings with Fabric Interrupts and IRQ_F2P[15:0] enabled" loading="lazy">
+      </figure>
+      <p>This enables a 16-bit interrupt port from the PL. If you have more than one interrupt signal, connect them with a Concat block and wire them into the IRQ_F2P port. Critically, you’ll see in the “ID” column that the IRQ IDs are [91:84], [68:61], with 61 the LSB. This means that you want your first interrupt to have IRQ ID 61, your second interrupt to have ID 62, etc. Some sources [2] say that Vivado flipped the bits for them, so that the first interrupt has IRQ ID 91. This wasn’t the case for me, but could be worth a try if your interrupts aren’t showing up and you’re out of other options.</p>
+      <p>You may see that double-clicking on the <em>IRQ_F2P</em> port on the processor brings up a popup that tells you that the interrupt sensitivity is Auto: LEVEL_HIGH. If your interrupts are edge-triggered instead of level-high, don’t worry about this-- the device tree entry you write for your device will overwrite this. Note that the Zynq-7000 only supports edge-triggered and level-high interrupts on the SPI PL ports [3, table 7.4].</p>
+      <p>For edge-triggered interrupts, make sure your PL logic is generating pulses of at least 3-5 clock cycles, not just one, to give the processor enough time to detect a rising edge. I did 4 cycles. My PL clock was 100MHz and the clock coming out of my processor was also 100MHz.</p>
+      <h2>From Device Tree - Petalinux</h2>
+      <p>This is the most important and hardest part to get right. To register your device in the device tree as one that generates interrupts, you need to add an entry to the <em>system-user.dtsi</em> file in your petalinux project. If the file doesn’t already exist, create it under <em>/project-spec/meta-user/recipes-bsp/device-tree/files</em>. Here’s what mine ended up looking like:</p>
+      <figure>
+        <img src="media/what-i-wish-chatgpt-told-me-about-interrupts/device-tree-entry.png" alt="Device tree entry for the custom device inside &amp;amba_pl" loading="lazy">
+      </figure>
+      <p><strong>IMPORTANT:</strong> To register the generic-uio driver, you need to include “uio_pdrv_genirq.of_id=generic-uio“ in your boot args. [4] Here, I brought in all the other arguments from my <em>system-conf.dtsi</em> file as well just to be safe.</p>
+      <p>I wrapped my entry inside <em>&amp;amba_pl</em> to tell the device tree that my device is coming from the PL. Within the entry itself, you need five parameters: “compatible,” “interrupt-parent,” “reg,” “interrupts,” and “status.”</p>
+      <p>Set “compatible” to the name of your device driver. I used the generic-uio driver since my program was fairly simple and all I really needed to do was to receive interrupts and act on them in userspace. For more complex applications, you may need to write your own kernel driver.</p>
+      <p><strong>IMPORTANT:</strong> The generic-uio driver can only handle one interrupt signal [5]. If you want multiple interrupt signals, create a new uio driver for each signal, as I’ve done here with my second signal.</p>
+      <p>Set “interrupt-parent” to the interrupt controller that will handle your interrupts. You can search for “interrupt-controller” in your <em>zynq-7000.dtsi</em> file to see which ones are available to you.</p>
+      <p>Set “reg” to the address base and size of your device, which you can see via the Address Editor in Vivado. Here, my custom IP block (bram_reader) is actually not memory-mapped, so I set my address to some random unused block.</p>
+      <p>Set “interrupts” to a three-field value <em>&lt;a b c&gt;</em>. The first field is the type of interrupt: 0 for shared peripheral interrupt (SPI), 1 for private peripheral interrupt (PPI). An SPI is an interrupt that is shared across all processors, and a PPI is an interrupt that is tied to one specific processor. The second field is the IRQ ID.</p>
+      <p><strong>IMPORTANT:</strong> The IRQ ID here needs to be the ID of the IRQ_F2P port, minus 32 [6]. For example if you have one interrupt, its IRQ_F2P port needs to be 61, so the IRQ ID here needs to be 61 - 32 = 29, as I have in the example above. This is because the first 32 IRQ IDs are used for PPIs.</p>
+      <p>The third field is the interrupt sensitivity: 1 for edge-triggered, 4 for level-high.</p>
+      <p>Set “status” to “okay.”</p>
+      <p>To de-compile the device tree binary and check if your device was registered, run “dtc -I dtb -O dts -o system.dts system.dtb” inside your petalinux <em>/images/linux</em> folder to get the <em>system.dts</em>, the device tree source.</p>
+      <h2>From Linux</h2>
+      <p>On Linux, you can see if your device is getting registered via the <em>/proc/interrupts</em> file. If so, you should see the name of your device and an entry that looks like the following:</p>
+      <figure>
+        <img src="media/what-i-wish-chatgpt-told-me-about-interrupts/proc-interrupts.png" alt="The device’s line in /proc/interrupts" loading="lazy">
+      </figure>
+      <p>The first column is the IRQ ID that Linux assigns to your device. The second and third columns are the number of interrupts received by CPU0 and CPU1 (here I have 588 interrupts already counted). The fourth column is the name of the interrupt handler. The fifth column is the GIC IRQ ID, which is distinct from the Linux-assigned ID. Note here that I assigned the device ID 29 in the device-tree, so it shows up at 29 + 32 = 61 here, the LSB of the IRQ_F2P port-- which is exactly what we want for the first interrupt. The sixth column is the type of interrupt, mine is edge-triggered. The seventh column is the name of your device, in this case “bram_reader.”</p>
+      <p>It may be helpful for you to check out <em>/proc/stat</em> or <em>/proc/irq/{Linux_ID}/spurious</em> if you have a suspicion that your interrupt handler isn’t working. This wasn’t helpful for me though since GIC is pretty reliable.</p>
+      <h2>From Userspace</h2>
+      <p>Generic UIO works by giving you access to devices via device files, called <em>/dev/uio0</em> for the first device, <em>/dev/uio1</em> for the second device, etc.</p>
+      <p>To handle an interrupt, call <em>read()</em> on the file <em>/dev/uioX</em> from userspace (in Python, C etc). This read will be a blocking read, and will return as soon as an interrupt occurs (so if your code is hanging forever on the <em>read()</em> line, either your hardware is not sending any interrupts or the interrupt line is disabled - see below). The value that is returned from the <em>read()</em> call is the total interrupt count-- NOT the value of the interrupt signal itself.</p>
+      <blockquote>
+      <p>“Interrupts are handled by reading from /dev/uioX. A blocking read() from <em>/dev/uioX</em> will return as soon as an interrupt occurs. You can also use select() on <em>/dev/uioX</em> to wait for an interrupt. The integer value read from /dev/uioX represents the total interrupt count. You can use this number to figure out if you missed some interrupts.” [1]</p>
+      </blockquote>
+      <p>Once you’ve called <em>read()</em> on the device file, the generic interrupt handler will disable the interrupt line, which means that even if your hardware is sending interrupts, they won’t be received by the handler, and the corresponding count in <em>/proc/interrupts</em> will not go up. To reenable the interrupt line, write <em>0x00000001</em> to <em>/dev/uioX</em> via the <em>write()</em> call. After this, you will be able to receive another interrupt via <em>read()</em>.</p>
+      <blockquote>
+      <p>“The generic interrupt handler of uio_pdrv_genirq will simply disable the interrupt line using disable_irq_nosync(). After doing its work, userspace can reenable the interrupt by writing 0x00000001 to the UIO device file. The driver already implements an irq_control() to make this possible, you must not implement your own.” [1]</p>
+      </blockquote>
+      <p>Now you can write code to react to the interrupt however you want, after each <em>read()</em> and before each <em>write()</em>. See a super simple Python example below, where I just print the total number of interrupts received after each interrupt:</p>
+      <figure>
+        <img src="media/what-i-wish-chatgpt-told-me-about-interrupts/userspace-code.png" alt="Userspace code that reads /dev/uio to count interrupts" loading="lazy">
+      </figure>
+      <p><strong>IMPORTANT:</strong> If you’re seeing only 1 interrupt registered in <em>/proc/interrupts</em> but you’re pretty sure your hardware is sending more than that, it’s very likely that the interrupt line is disabled. Just write 1 to the device file to enable it again.</p>
+      <hr>
+      <h3>References</h3>
+      <ol>
+      <li><p>“The Userspace I/O Howto,” Linux Kernel manual: <a href="https://www.kernel.org/doc/html/v4.14/driver-api/uio-howto.html">https://www.kernel.org/doc/html/v4.14/driver-api/uio-howto.html</a></p>
+      </li>
+      <li><p>AMD Forum on flipping IRQ ID bits: <a href="https://adaptivesupport.amd.com/s/question/0D52E00006hpY4KSAU/interrupt-listed-in-procinterrupts-doesnt-match-f2p-interrupt-pin-connections-in-vivado-yes-i-accounted-for-the-32-offset?language=en_US">https://adaptivesupport.amd.com/s/question/0D52E00006hpY4KSAU/interrupt-listed-in-procinterrupts-doesnt-match-f2p-interrupt-pin-connections-in-vivado-yes-i-accounted-for-the-32-offset?language=en_US</a></p>
+      </li>
+      <li><p>Zynq Technical Reference Manual: <a href="https://docs.amd.com/viewer/book-attachment/mxcNFn1EFZjLI1eShoEn5w/~F6mCjSrb3_BDetD7782sA-mxcNFn1EFZjLI1eShoEn5w">https://docs.amd.com/viewer/book-attachment/mxcNFn1EFZjLI1eShoEn5w/~F6mCjSrb3_BDetD7782sA-mxcNFn1EFZjLI1eShoEn5w</a></p>
+      </li>
+      <li><p>AMD Forum on registering generic uio: <a href="https://adaptivesupport.amd.com/s/question/0D52E00006hpPRRSA2/pl-interrupts-in-linux?language=en_US">https://adaptivesupport.amd.com/s/question/0D52E00006hpPRRSA2/pl-interrupts-in-linux?language=en_US</a></p>
+      </li>
+      <li><p>AMD Forum on generic uio source code excerpt only handles first interrupt: <a href="https://adaptivesupport.amd.com/s/question/0D52E00006hpWwsSAE/uio-driver-multiple-interrupts?language=en_US">https://adaptivesupport.amd.com/s/question/0D52E00006hpWwsSAE/uio-driver-multiple-interrupts?language=en_US</a></p>
+      </li>
+      <li><p>Eli Billauer’s blog post on subtracting 32 from IRQ ID: <a href="https://billauer.co.il/blog/2012/08/irq-zynq-dts-cortex-a9/">https://billauer.co.il/blog/2012/08/irq-zynq-dts-cortex-a9/</a> (Note: for some reason I couldn’t find any official documentation explicitly stating that you need to subtract 32 from the IRQ ID for the device tree, and this is only of the only sources that tell you this. Also note that he has the first interrupt bit switched.)</p>
+      </li>
+      </ol>
+    </article>
+  </main>
+</body>
+</html>

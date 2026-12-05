@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Generalizable Drawer Opening via Action Chunking – Lucy Cai</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <header id="navbar-placeholder"></header>
+  <script src="nav.js"></script>
+
+  <main class="content">
+    <article class="post">
+      <h1>Generalizable Drawer Opening via Action Chunking</h1>
+      <p class="post-subtitle">class project for MIT 6.4212 Robotic Manipulation, with Alicia Chen</p>
+      <p class="post-date"><time datetime="2025-12-10">December 10, 2025</time></p>
+
+      <div class="post-abstract">
+      <p><strong>Abstract.</strong> Developing robotic policies that are robust to variability in unstructured environments remains a large challenge in autonomous manipulation. Traditional control methods often fail when facing discrepancies in object pose or geometry. This work implements a learned visuomotor policy for autonomous drawer opening using the Action Chunking with Transformers (ACT) architecture, adapted for a 7-DoF Kuka iiwa arm. We conduct ablation studies to evaluate the effects of dataset size, training duration, and data collection methodology on generalized performance. We compare scripted inverse kinematics, Rapidly-exploring Random Trees (RRT), and human teleoperation. Our results demonstrate that policies trained on consistent, algorithmically generated data significantly outperform those trained on human teleoperation data. Additionally, we found that extending training duration to 1000 epochs degrades success rates, suggesting that the model begins to memorize the trajectory rather than learn underlying kinematic constraints.</p>
+      </div>
+      <h2 id="introduction">I. Introduction</h2>
+      <p>A large challenge in the field of autonomous robotics is the development of policies capable of responding robustly to the variability that is inherent in unstructured and natural environments. Traditional control methods often rely on fixed joint trajectories or rigid state machines, which are prone to failure when faced with slight discrepancies in the object pose, size, or shape. To overcome these limitations, manipulation models must move beyond simple memorization of joint commands and instead acquire a holistic and generalizable understanding of the task dynamics.</p>
+      <p>We propose training the Kuka iIiwa arm to autonomously open drawers using a generative policy with the Drake simulation environment. Drake manipulation serves as an ideal benchmark because it requires high precision to interact with the small grasp targets and necessitates compliance to construct motion paths (ie, the prismatic joint of the drawer introduces additional kinematic constraints). Successful application of this skill across varying cabinets and locations demonstrates a high degree of versatility and adaptability, which is essential for developers in real-world domestic or industrial settings.</p>
+      <h2 id="related-works">II. Related Works</h2>
+      <p>Recent advancements in imitation learning have moved toward generative models that can handle multi-modal action distributions. We use the Action Chunking with Transformers (ACT) architecture proposed by Zhao et al [<a href="#ref-1">1</a>]. Unlike standard behavioral cloning methods that map single-state observations to a single action, ACT addresses the issue of compounding errors by action chunking. At every step, instead of predicting the next single action, the model predicts a sequence of the next <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math> actions. To smooth out motion, the policy is queried at every timestep, and aggregated with exponential weighting averaging.</p>
+      <p>The ACT paper tests their setup on 5 tasks: slide Ziploc, slot battery, open cup, thread velcro, prep tape, and put on a shoe. Notably, these tasks involve pre-defined object types, similar to our cabinet opening task. While Zhao et al. use this architecture on the 14-DoF Interbotix arms, our work adapts the dimensions to accommodate the 7-DoF kuka iiwa arm.</p>
+      <p>Additional work in this space includes the Mobile ALOHA [<a href="#ref-2">2</a>], which extends the original ALOHA system by mounting the bimanual teleoperation setup onto a mobile base, enabling whole-body manipulation in dynamic environments. This expansion reflects growing interest in performing dexterous manipulation tasks within mobile contexts, closely related to our drawer-opening objective that would be leveraged in a mobile setting.</p>
+      <p>RoboAgent by Bharadhwaj et al. [<a href="#ref-3">3</a>] builds on the action-chunking paradigm but introduces generalization through semantic augmentations of existing demonstration datasets. Their work emphasizes that diverse training data is important for general skill transfer. This suggests a promising direction for enhancing our simulated drawer-opening datasets through similar augmentation techniques to achieve better transfer performance. In our case, we will be training on various cabinet types to improve generalization.</p>
+      <h2 id="methods">III. Methods</h2>
+      <h3 id="simulation-environment-and-task-setup">A. Simulation Environment and Task Setup</h3>
+      <p><strong>World:</strong> All experiments were conducted within the Drake environment, with a kuka iiwa arm centered at the world origin. To enable visual learning, the scene includes three simulated RGB cameras. Two cameras rigidly mounted on the world frame provide global views of the workspace. One camera mounted to the robot’s wrist provides an egocentric views of the interaction with the target.</p>
+      <p><strong>Drawer:</strong> We selected three distinct cabinet models (IDs 31, 53, and 52) adapted from the URDFormer dataset [<a href="#ref-4">4</a>]. While all cabinets share uniform dimensions of 1m by 1m by 1m, they feature varying drawer and door configurations to test the policy’s generalization capabilities. To simplify the tasks, we only consider opening the top-most drawer.</p>
+      <div class="figure-grid cols-3" id="fig-1">
+      <figure>
+        <img src="media/drawer-opening-act/drawer1.png" alt="(a) Label 31" loading="lazy">
+        <figcaption>(a) Label 31</figcaption>
+      </figure>
+      <figure>
+        <img src="media/drawer-opening-act/drawer2.png" alt="(b) Label 53" loading="lazy">
+        <figcaption>(b) Label 53</figcaption>
+      </figure>
+      <figure>
+        <img src="media/drawer-opening-act/drawer3.png" alt="(c) Label 62" loading="lazy">
+        <figcaption>(c) Label 62</figcaption>
+      </figure>
+      </div>
+      <p class="figure-grid-caption">Fig. 1. Drawer URDFs used for training and evaluation</p>
+      <p><strong>Domain Randomization:</strong> To prevent the policy from overfitting to fixed spatial coordinates, we introduce domain randomization. At the start of each episode, cabinets are initialized within the manipulator’s reachable workspace with randomized poses.</p>
+      <h3 id="data-collection-strategy">B. Data Collection Strategy</h3>
+      <p>Our project requires a training dataset of expert trajectories, and contain information on the observations (images and joint states) as well as the desired action sequence. We investigated three distinct methods for generating this data.</p>
+      <p><strong>Scripted Inverse Kinematic Interpolation</strong> between predefined poses (Primary dataset). To generate high-precision, kinematically consistent data, we use a Jacobian-based control. We define key operation poses (i.e., pre-grasp, grasp, goal) and compute the necessary joint velocity using the pseudo-inverse of the Jacobian. To ensure robust motion planning, we also introduce a damping factor that mitigates numerical instability near kinematic singularities and the null-space project to optimize for joint limit avoidance without affecting the primary end-effector trajectory.</p>
+      <div class="figure-grid same-height" id="fig-2">
+      <figure style="flex-grow: 1.333">
+        <img src="media/drawer-opening-act/xbox.jpg" alt="(a) Xbox" loading="lazy">
+        <figcaption>(a) Xbox</figcaption>
+      </figure>
+      <figure style="flex-grow: 1.048">
+        <img src="media/drawer-opening-act/spacemouse.jpg" alt="(b) Spacemouse" loading="lazy">
+        <figcaption>(b) Spacemouse</figcaption>
+      </figure>
+      </div>
+      <p class="figure-grid-caption">Fig. 2. Teleop Controllers</p>
+      <p><strong>Teleoperation</strong>. We also developed a teleop system that responds to inputs from the Xbox controller. The control mapping assigns specific inputs to 6-DoF end-effector velocities (3D translation and 3D rotation). While the controller enabled continuous robot motion, the resulting trajectories lacked the optimality of the scripted expert. Qualitative analysis indicated that the human-generated data contained inefficiencies, redundant motions, and reaction delays, rendering it less consistent than the Jacobian-based dataset for training high-precision policies.</p>
+      <p>As an attempt at smoother teleoperation, we developed another teleop system with the Spacemouse as well, a mouse that responds to six different dimensions of input. Each of these input dimensions is mapped to each of the six different spatial velocity dimensions of the end effector, and we used a pseudo-inverse controller to convert commanded velocities to actuator inputs. While this teleop system did indeed generate smooth trajectories, it proved to be extremely unintuitive to operate, and we were ultimately unable to learn how to use it well enough to achieve the desired trajectories. Moreover, the pseudo-inverse controller made the arm extremely suspectible to unpredictable behavior near singularities, which were hard to avoid.</p>
+      <p><strong>Rapidly-exploring Tree (RRT)</strong>. We added RRT planning to compute collision-free motions between key poses. This capability was not required in our current setup, but valuable for future scenarios involving obstacles. Although this method successfully produced feasible trajectories, they lacked the kinematic smoothness of the preplanned Jacobian-based motions. For the drawer-opening task, the handle and drawer are rigid, requiring a perfectly linear pulling path to avoid slippage. Although the arm successfully opened the drawer in every data episode we trained the policy on, small variations in the trajectory caused the gripper to shift and open during motion.</p>
+      <figure id="fig-3">
+        <img src="media/drawer-opening-act/ACT_architecture.png" alt="ACT model architecture" loading="lazy">
+        <figcaption>Fig. 3. ACT model architecture</figcaption>
+      </figure>
+      <h3 id="act-architecture">C. ACT Architecture</h3>
+      <p>ACT is a transformer-based policy architecture for learning robot actions from pixel observations and joint-state inputs. We train ACT using joint positions from our IIWA arm, gripper open percentage, and RGB input from two simulated cameras. The model performs behavior cloning, learning a supervised policy directly from human demonstrations.</p>
+      <p>At each timestep, ACT receives the current robot joint state, RGB images of the scene, and a sampled latent variable z. Conditioned on these inputs, the model predicts an action chunk, a sequence of the robot’s next <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>k</mi><annotation encoding="application/x-tex">k</annotation></semantics></math> target joint positions.</p>
+      <p>Below, we outline the modifications required to adapt ACT for the Kuka Iiwa in Drake simulation. The major differences are in the robot embodiment and the rollout environment: the original ACT is designed for two 6 DoF ViperX arms with grippers, while our setup involves a single 7-DoF IIWA arm with a gripper. While ACT was originally written to be deployed either in MuJoCo simulation or in real life via their ALOHA system, our policy needs to be rolled out in Drake simulation, which uses an entirely different framework of controls and commands. These distinctions necessitate revisions to ACT’s state representation, action parameterization, and inference pipeline.</p>
+      <figure id="fig-4">
+        <img src="media/drawer-opening-act/cameras.png" alt="Camera Viewpoints" loading="lazy">
+        <figcaption>Fig. 4. Camera Viewpoints</figcaption>
+      </figure>
+      <p><strong>State Dimension</strong>. In ACT’s model architecture, various layers project to and from the state dimension, which was hardcoded to be 14 in their original code. We adapted this to be a changeable parameter and made it 8 for our task.</p>
+      <p><strong>Rollout in Drake Environment</strong>. Originally, ACT only supported rollout in MuJoCo simulation via the dm_control software package, a MuJoCo-specific library for reinforcement learning agents in articulated body simulation. Thus, we had to write our own Drake simulation environment, consisting of plug-and-play functions for resetting the environment, stepping through and executing actions, and collecting observations. The simulator environment is advanced at a fixed control frequency (20 Hz).</p>
+      <p>Additionally, we wrote code to normalize and unnormalize the gripper position and velocity in Drake based on the physics of the wsg schunk gripper used. This was required as the original code only provided support for the ViperX arms.</p>
+      <p><strong>Support for Multi-Drawer Evaluation</strong> The evaluation pipeline also supports dynamic task configurations by generating scenario definitions at runtime. This enables testing across multiple drawer geometries and poses without restarting the script, allowing systematic generalization experiments.</p>
+      <p><strong>Inference Loop</strong> . Reset environment with drawer-specific scenario At each time step: 2. Extract joint states and camera images . Normalize state inputs . Query ACT . Unnormalize actions and gripper command . Execute actions in Drake . Repeat until termination</p>
+      <h2 id="experiments">IV. Experiments</h2>
+      <p>In this section, we evaluate the performance of the proposed ACT-based policy for the drawer-opening task. Our experiments aim to answer two key questions: (1) How do dataset size and training duration impact the policy’s ability to generalize? (2) How does the method of data collection affect the learned behavior?</p>
+      <h3 id="evaluation-metrics">A. Evaluation Metrics</h3>
+      <p>To quantitatively assess performance, we define a strict success criterion. An episode is considered a <strong>Success</strong> if the drawer is opened by at least 0.15m and the drawer remains open for the remainder of the episode.</p>
+      <p>We report the <strong>Success Rate</strong>, calculated as the percentage of successful episodes over a set of evaluation trials. For all experiments, we evaluate the policy on new, randomized starting configurations.</p>
+      <h3 id="evaluation-protocols">B. Evaluation Protocols</h3>
+      <p>To explore the nature of the difficulty of the drawer opening tasks, we conducted our experiments in two difficulty levels. In each scene, we initialize the robot in the same position (at the origin), and position the cabinet at a reachable distance away.</p>
+      <ul>
+      <li><p><strong>Easy (Distance Only):</strong> We randomize only the radial distance between the robot base and the cabinet. This baseline tests the policy’s ability to adapt to simple depth variations while maintaining the same approach angle.</p></li>
+      <li><p><strong>Hard (Full Randomization):</strong> In addition to varying the radial distance, we introduce more complex perturbations to test generalization:</p>
+      <ul>
+      <li><p><em>Angular Placement:</em> The cabinet position is first varied along an arc centered at the robot’s base by <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><msup><mn>45</mn><mo>∘</mo></msup></mrow><annotation encoding="application/x-tex">\pm 45^{\circ}</annotation></semantics></math> (shifting the workspace left or right). The cabinet faces the gripper.</p></li>
+      <li><p><em>Cabinet Rotation Noise:</em> Then, the cabinet is rotated by an additional <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mo>±</mo><msup><mn>15</mn><mo>∘</mo></msup></mrow><annotation encoding="application/x-tex">\pm 15^{\circ}</annotation></semantics></math> around its vertical axis (yaw), changing the angle of the drawer face relative to the gripper.</p></li>
+      </ul></li>
+      </ul>
+      <figure id="fig-5">
+        <img src="media/drawer-opening-act/yaw.png" alt="The center of the cabinet (red dot) is initialized within a 90 degree cone (bounded by black lines), at a fixed radius." loading="lazy">
+        <figcaption>Fig. 5. The center of the cabinet (red dot) is initialized within a 90 degree cone (bounded by black lines), at a fixed radius.</figcaption>
+      </figure>
+      <h3 class="unnumbered" id="experiment-a-compute-and-data-scaling">Experiment A: Compute and Data Scaling</h3>
+      <p>The purpose of this study is to identify the data requirements for learning a successful policy. We conduct an extensive ablation study varying two critical parameters:</p>
+      <ol>
+      <li><p><strong>Number of demonstrations per drawer</strong> The number of expert trajectories provided per cabinet type (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>1</mn><mo>,</mo><mn>5</mn><mo>,</mo><mn>15</mn><mo>,</mo><mn>30</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">N \in \{1, 5, 15, 30\}</annotation></semantics></math>).</p></li>
+      <li><p><strong>Number of Epochs</strong> The number of training epochs (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>E</mi><mo>∈</mo><mo stretchy="false" form="prefix">{</mo><mn>50</mn><mo>,</mo><mn>250</mn><mo>,</mo><mn>1000</mn><mo stretchy="false" form="postfix">}</mo></mrow><annotation encoding="application/x-tex">E \in \{50, 250, 1000\}</annotation></semantics></math>).</p></li>
+      </ol>
+      <p>This allows us to determine the minimum threshold at which the policy achieves meaningful success rate. It also allows us to identify potential overfitting.</p>
+      <h3 class="unnumbered" id="experiment-b-data-collection">Experiment B: Data-Collection </h3>
+      <p>We investigate how the method of data collection influences the quality of the learned policy. We train separate policies on datasets of equal size (30 trajectories) generated via each of the three strategies detailed in Section 3B. We evaluate each policy under both "Easy" and "Hard" protocols to see which data source yields the most robust behavior.</p>
+      <div class="figure-grid" id="fig-6">
+      <figure>
+        <img src="media/drawer-opening-act/exp1.png" alt="(a) Line graph of success rate of the model as number of training epochs vary and number of demonstrations per drawer vary." loading="lazy">
+        <figcaption>(a) Line graph of success rate of the model as number of training epochs vary and number of demonstrations per drawer vary.</figcaption>
+      </figure>
+      <figure>
+        <img src="media/drawer-opening-act/exp2.png" alt="(b) Success rate of the model in each of the Easy and Hard tasks, when provided with data collected from one of the three methods" loading="lazy">
+        <figcaption>(b) Success rate of the model in each of the Easy and Hard tasks, when provided with data collected from one of the three methods</figcaption>
+      </figure>
+      </div>
+      <p class="figure-grid-caption">Fig. 6. Result for Experiments A and B.</p>
+      <h2 id="results">V. Results</h2>
+      <p class="table-caption" id="table-I">Table I. Experimental Results: Success Counts by Epochs and Demonstrations (out of 30)</p>
+      <div class="table-scroll">
+      <table>
+      <thead>
+      <tr>
+      <th><strong>Epochs</strong></th>
+      <th colspan="4"><strong>Number of Demos per Drawer</strong></th>
+      <th></th>
+      <th></th>
+      </tr>
+      <tr>
+      <th></th>
+      <th><strong>1</strong></th>
+      <th><strong>5</strong></th>
+      <th><strong>15</strong></th>
+      <th><strong>30</strong></th>
+      <th></th>
+      <th></th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td rowspan="4">50</td>
+      <td>0</td>
+      <td>1</td>
+      <td>1</td>
+      <td>2</td>
+      <td>drawer31</td>
+      <td></td>
+      </tr>
+      <tr>
+      <td>0</td>
+      <td>0</td>
+      <td>0</td>
+      <td>2</td>
+      <td>drawer53</td>
+      <td></td>
+      </tr>
+      <tr>
+      <td>0</td>
+      <td>0</td>
+      <td>0</td>
+      <td>0</td>
+      <td>drawer62</td>
+      <td></td>
+      </tr>
+      <tr>
+      <td><strong>0</strong></td>
+      <td><strong>1</strong></td>
+      <td><strong>1</strong></td>
+      <td><strong>4</strong></td>
+      <td><strong>total</strong></td>
+      <td></td>
+      </tr>
+      <tr>
+      <td rowspan="4">250</td>
+      <td>1</td>
+      <td>2</td>
+      <td>7</td>
+      <td>6</td>
+      <td>drawer31</td>
+      <td></td>
+      </tr>
+      <tr>
+      <td>0</td>
+      <td>3</td>
+      <td>3</td>
+      <td>8</td>
+      <td>drawer53</td>
+      <td></td>
+      </tr>
+      <tr>
+      <td>1</td>
+      <td>3</td>
+      <td>2</td>
+      <td>5</td>
+      <td>drawer62</td>
+      <td></td>
+      </tr>
+      <tr>
+      <td><strong>2</strong></td>
+      <td><strong>8</strong></td>
+      <td><strong>12</strong></td>
+      <td><strong>19</strong></td>
+      <td><strong>total</strong></td>
+      <td></td>
+      </tr>
+      <tr>
+      <td rowspan="4">1000</td>
+      <td>1</td>
+      <td>4</td>
+      <td>4</td>
+      <td>4</td>
+      <td>drawer31</td>
+      <td></td>
+      </tr>
+      <tr>
+      <td>1</td>
+      <td>2</td>
+      <td>8</td>
+      <td>5</td>
+      <td>drawer53</td>
+      <td></td>
+      </tr>
+      <tr>
+      <td>3</td>
+      <td>6</td>
+      <td>7</td>
+      <td>6</td>
+      <td>drawer62</td>
+      <td></td>
+      </tr>
+      <tr>
+      <td><strong>5</strong></td>
+      <td><strong>12</strong></td>
+      <td><strong>19</strong></td>
+      <td><strong>15</strong></td>
+      <td><strong>total</strong></td>
+      <td></td>
+      </tr>
+      </tbody>
+      </table>
+      </div>
+      <p class="table-caption" id="table-II">Table II. Experimental Results: Success Counts by Data Collection Method</p>
+      <div class="table-scroll">
+      <table>
+      <thead>
+      <tr>
+      <th><strong>Task Difficulty</strong></th>
+      <th><strong>Method</strong></th>
+      <th><strong>Success Count</strong></th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr>
+      <td rowspan="3">Easy</td>
+      <td>IK</td>
+      <td>20</td>
+      </tr>
+      <tr>
+      <td>RRT</td>
+      <td>19</td>
+      </tr>
+      <tr>
+      <td>Teleop</td>
+      <td>15</td>
+      </tr>
+      <tr>
+      <td rowspan="3">Hard</td>
+      <td>IK</td>
+      <td>8</td>
+      </tr>
+      <tr>
+      <td>RRT</td>
+      <td>7</td>
+      </tr>
+      <tr>
+      <td>Teleop</td>
+      <td>0</td>
+      </tr>
+      </tbody>
+      </table>
+      </div>
+      <h3 class="unnumbered" id="experiment-a-compute-and-data-scaling-1">Experiment A: Compute and Data Scaling</h3>
+      <p>The performance outcomes of the scaling ablation study are detailed in Table <a href="#table-I">I</a>. We tested on 10 episodes of each drawer, for a total of 30 per. The results reveal a distinct relationship between dataset size, training duration, and policy success.</p>
+      <p><em>Impact of Dataset Size:</em> We observe a strong positive correlation between the number of demonstrations (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>N</mi><annotation encoding="application/x-tex">N</annotation></semantics></math>) and success count. In the low-data experiments (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">N=1</annotation></semantics></math> and <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo>=</mo><mn>5</mn></mrow><annotation encoding="application/x-tex">N=5</annotation></semantics></math>), the policy failed to learn the skill, achieving near-zero success rates across all training durations. This confirms that the ACT architecture, while data-efficient relative to reinforcement learning, still requires a set of many diverse trajectories to generalize the task properly.</p>
+      <p><em>Impact of Training Duration:</em> The relationship between training epochs and success is less clear. Performance improved substantially when increasing training from 50 to 250 epochs. For the <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>N</mi><mo>=</mo><mn>30</mn></mrow><annotation encoding="application/x-tex">N=30</annotation></semantics></math> dataset, total successes jumped from 4/30 (13.3%) to 19/30 (63.3%). However, extending training to 1000 epochs resulted in a notable performance drop, with total successes dropping to 15/30 (50%), strongly suggesting overfitting. With only 30 trajectories, the task of valid drawer-opening motions is sparsely sampled. At 250 epochs, the model likely learns the dominant motions (e.g., "move forward, grasp, pull back"). By 1000 epochs, the model begins to memorize the specific pixel-level noise associated with the 30 specific training episodes. Thus, when presented with a new random scenario during testing, the over-parameterized model fails to generalize.</p>
+      <h3 class="unnumbered" id="experiment-b-data-collection-modalities">Experiment B: Data Collection Modalities</h3>
+      <p>Table <a href="#table-II">II</a> presents the comparison between policies trained on Inverse Kinematics (IK), RRT, and Teleoperation data.</p>
+      <p>Under the “Easy” protocol (distance randomization only), all three methods demonstrated competence. The IK and RRT planners achieved comparable high performance (20 and 19 successes, respectively), while the Teleoperation policy performed slightly worse with 15 successes.</p>
+      <p>In the “Hard” protocol (translation + rotation + angular, the Teleoperation policy failed to achieve a single success (<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>0</mn><mi>/</mi><mn>30</mn></mrow><annotation encoding="application/x-tex">0/30</annotation></semantics></math>). In contrast, the algorithmic planners (IK and RRT) retained partial robustness, with the IK policy achieving the highest stability (8/30). This stark contrast suggests that the source of the data is as important as the quantity.</p>
+      <p><strong>Qualitative Observations</strong> While quantitative metrics provide a high-level overview of success, a qualitative analysis reveals behavioral characteristics and failure modes across the three data generation strategies. We categorize failures into three modes:<br />
+      <em>Partial drawer Opening:</em> The model successfully grasps the handle and initiates the pull motion, but prematurely releases the grasp before the drawer fully opens. This suggests a potential slippage of the end-effector on the handle.<br />
+      <em>Localization Error:</em> The initial trajectory is plausible but contains a minor positional or orientational offset, causing the end-effector to miss the handle. This suggests susceptibility to small perturbations.<br />
+      <em>Full Trajectory Collapse:</em> The robot’s motion is incoherent and fails to make any directed progress toward the target cabinet, indicating a complete failure in policy generation.</p>
+      <p>While the algorithmic planners (IK Interpolation and RRT) achieved comparable quantitative success in the “Hard” configuration (8/30 and 7/30, respectively), the reason for failure differed. The RRT-based policy demonstrated better robustness; 21 of the 30 trials followed the correct overarching trajectory toward the handle, but ultimately failed due to minor precision errors at the grasp point. In contrast, the IK Interpolation policy appeared more susceptible to domain randomization. In 8 of the 30 failed trials, the policy experienced from full trajectory collapse.</p>
+      <p>The teleop policy showed even more instabilities. In the “Easy” configuration, the policy was successful (15/30) but executed notably slower than the other methods. In the “Hard” configuration, the success rate dropped to 0/30. Three trials failed due to “partial opening”, and some trials even showed unexpected behavior of targeting the incorrect drawer or door. This policy likely modeled the hesitation and reaction delays present in human movement control</p>
+      <p>Finally, performance across all methods was notably degraded in cabinet 53. We hypothesize that this is primarily due to differing target drawer positions: the handle for cabinet 53 is located on the top right, whereas the handles for cabinets 31 and 62 are centrally located on the top middle. As suggested by the data scaling trends in Table <a href="#table-I">I</a>, the current dataset size was likely too small to capture the variation, and additional demonstrations would be required to balance the performance across various cabinet types.</p>
+      <h2 id="conclusion">VI. Conclusion</h2>
+      <p>In this work, we adapt the ACT architecture to the 7-DoF Kuka iiwa platform within the Drake simulation environment. We demonstrated that generative policies can successfully learn fine-grained manipulation tasks like drawer opening, provided sufficient data diversity and quality.</p>
+      <p>We identified that while increasing dataset size is strictly beneficial, increasing training duration poses a significant risk of overfitting. Specifically, we see that performance peaks at 250 epochs but degrades by 1000 epochs, indicating that prolonged training causes the model to memorize specific training noise rather than learning a generalizable skill.</p>
+      <p>Our experiments show a trade-off between data source and robustness. We found algorithmically generated data (IK/RRT) significantly outperforms human teleoperation data. The smooth consistency of these planners causes the learned policies to perform better under domain randomization than those trained on noisy human demonstrations. The latter might introduce reaction delays, corrections, and jitters that distract from the task at hand. When the ACT network attempts to minimize the reconstruction loss on this noisy data, it ends up modeling human imperfections rather than the drawer’s kinematic constraints.</p>
+      <p>A limitation of this study is the heavy reliance on simulation. While Drake provides accurate physics, there is still a gap in the transition from simulation to the real world, as there may be additional visual noise in the latter. Additionally, our analysis of cabinet 53 shows that our policy struggles with differently placed drawers. Future work will focus on increasing the diversity of training data, possibly by semantic data augmentation techniques proposed by RoboAgent [<a href="#ref-3">3</a>] to improve generalization across more cabinet geometries without requiring an increasingly large dataset. Finally, we intend to validate these findings by deploying the policies on hardware.</p>
+      <h2 class="unnumbered" id="contributions">Contributions</h2>
+      <p>Alicia worked on setting up the environment, IK interpolation, Xbox teleop, and Experiment B. Lucy adapted ACT and set up the training and evaluation pipeline, RRT, spacemouse teleop, and Experiment A. Both worked on the paper and the video.</p>
+      <hr>
+      <h2 id="references">References</h2>
+      <p id="ref-1">[1] T. Z. Zhao, V. Kumar, S. Levine, and C. Finn, “Learning fine-grained bimanual manipulation with low-cost hardware,” in <em>Robotics: Science and Systems (RSS)</em>, 2023.</p>
+      <p id="ref-2">[2] Z. Fu, T. Z. Zhao, and C. Finn, “Mobile ALOHA: Learning bimanual mobile manipulation with low-cost whole-body teleoperation,” <em>arXiv preprint arXiv:2401.01325</em>, 2024.</p>
+      <p id="ref-3">[3] C. Chi, S. Feng, Y. Du, Z. Xu, E. Cousineau, B. Burchfiel, and S. Song, “Diffusion policy: Visuomotor policy learning via action diffusion,” in <em>Robotics: Science and Systems (RSS)</em>, 2023.</p>
+      <p id="ref-4">[4] M. J. Kim <em>et al.</em>, “OpenVLA: An open-source vision-language-action model,” <em>arXiv preprint arXiv:2405.11656</em>, 2024.</p>
+    </article>
+  </main>
+</body>
+</html>
