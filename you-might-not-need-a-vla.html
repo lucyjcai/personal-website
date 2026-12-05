@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>You Might Not Need a VLA to Teach a Humanoid to Clean Up – Lucy Cai</title>
+  <meta name="description" content="adapting TiPToP, a modular approach to manipulation, to a humanoid embodiment" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+  <header id="navbar-placeholder"></header>
+  <script src="nav.js"></script>
+
+  <main class="content">
+    <article class="post">
+      <h1>You Might Not Need a VLA to Teach a Humanoid to Clean Up</h1>
+      <p class="post-subtitle">adapting TiPToP, a modular approach to manipulation, to a humanoid embodiment</p>
+      <p class="post-date"><time datetime="2026-04-07">April 7, 2026</time></p>
+
+      <p>If you’re on tech Twitter, you may have seen the most recent <a href="https://x.com/Figure_robot/status/2031038981333565949?s=20">Figure demo of Helix 02</a> cleaning a living room fully autonomously— wiping the table, sweeping blocks into a basket, tidying pillows on the couch, and turning off the TV. Its behaviors are really impressive: from the way it throws the wiping cloth over its shoulder to the way it hugs the basket under its arm, the motions it takes are incredibly human-like.</p>
+      <figure>
+        <video controls playsinline preload="none" poster="media/you-might-not-need-a-vla/figure-helix-demo.jpg" aria-label="Figure's Helix 02 demo">
+          <source src="media/you-might-not-need-a-vla/figure-helix-demo.mp4" type="video/mp4">
+        </video>
+      </figure>
+      <p>Companies like Figure, 1x, and Sunday Robotics have recently come out with increasingly more impressive demos of humanoids doing long-horizon household tasks. Of course, the robustness of these behaviors can’t be proven from a single demo, but they at least show the increasing complexity of tasks robots are able to perform.</p>
+      <p>The dominant approach behind many of these demos is training end-to-end visuomotor policies via Vision-Language-Action models, or VLAs. These policies take in raw sensory input like RGBD images, and directly output actions for the robot to take. The bet is that with the right architecture and the right data, these VLA policies can be trained to become incredibly robust.</p>
+      <p>It’s a compelling vision, but it comes with significant costs: it requires training large models on expensive GPU clusters, and often ends up with policies that break outside of their training distribution. Most crucially, they require massive amounts of human demonstration data; think thousands of hours. Right now, this data is something that companies just don’t have, at least to a large enough scale— and it will take a lot of time and money to get there.</p>
+      <p>On the other hand, what if we could teach a robot to do long-horizon manipulation tasks with <strong>zero</strong> <strong>training data at all</strong>? </p>
+      <p>That’s exactly what <a href="https://arxiv.org/abs/2603.09971">TiPToP</a> (<strong>T</strong>iPToP <strong>i</strong>s a <strong>P</strong>lanner <strong>T</strong>hat just works <strong>o</strong>n <strong>P</strong>ixels) [1] does. Developed at MIT by Will Shen, Nishanth Kumar, and others, it enables robots to complete manipulation tasks from natural language commands, via composing together off-the-shelf foundation models. All planning, perception, and execution are done completely at inference time. Here’s a cool demo:</p>
+      <figure>
+        <video controls playsinline preload="none" poster="media/you-might-not-need-a-vla/tiptop-demo.jpg" aria-label="TiPToP demo">
+          <source src="media/you-might-not-need-a-vla/tiptop-demo.mp4" type="video/mp4">
+        </video>
+      </figure>
+      <p>TiPToP was originally developed on the Franka Fr3 arm. While incredibly powerful on a tabletop robot alone, I wanted to see the extent of its capabilities if adapted to a humanoid. Planning over a humanoid’s arm, and even torso and base joints, via TiPToP would enable an even wider range of manipulation tasks, perhaps one day exceeding Figure’s Helix 02 demo in its ability to carry out real-world tasks.</p>
+      <p>After spending some time getting familiar with TiPToP’s codebase (which is now <a href="https://github.com/tiptop-robot/tiptop">open source</a>), I managed to get it working on the RB-Y1 from Rainbow Robotics. Below is a video of the robot executing the command “<em>Put the green block on the blue plate and the yellow block on the magazine.</em>”</p>
+      <figure>
+        <video controls playsinline preload="none" poster="media/you-might-not-need-a-vla/rby1-tiptop-demo.jpg" aria-label="TiPToP running on the RB-Y1 humanoid">
+          <source src="media/you-might-not-need-a-vla/rby1-tiptop-demo.mp4" type="video/mp4">
+        </video>
+      </figure>
+      <p>Notice that the joints that move are not just the right arm, but also the rotating torso, which enables the robot to reach a much wider workspace. </p>
+      <p>In this blog post, I’ll walk through how TiPToP works, and then dive into the specific bugs I encountered and their fixes.</p>
+      <h2>1/ How does TiPToP work?</h2>
+      <p>TiPToP consists of three high-level modules: perception, planning, and execution.</p>
+      <h3>Perception</h3>
+      <p>TiPTop starts by moving the robot to capture an RGB image of the scene. From this image, two branches are enacted, whose outputs are combined to form the robot’s understanding of the scene. In one branch (top), <a href="https://nvlabs.github.io/FoundationStereo/">FoundationStereo</a> [2] is used to produce an accurate depth map of the scene, which is then unprojected into a 3D point cloud. This is then fed into <a href="https://m2-t2.github.io/">M2T2</a> [3], which produces candidate grasps of all objects in the point cloud. </p>
+      <p>In the other branch (bottom), Gemini Robotics’ <a href="https://deepmind.google/models/gemini-robotics/gemini-robotics-er/">ER-1.5 VLM</a> [4] is used to get labels and bounding boxes of all objects in the scene, which is fed into <a href="https://github.com/facebookresearch/sam2">SAM2</a> [5] to get segmentation masks. At the same time, the VLM translates the natural language query into a conjunction of <em>predicates</em>, which is a way of formalizing task specifications using logical relations between objects (e.g. <code>On(yellow block, magazine)</code>). </p>
+      <p>Finally, the outputs of both branches are combined. First, object meshes are created by getting the convex hull of each object point cloud; then, each M2T2 grasp is assigned to the nearest object mesh. A table is inferred from the point cloud by fitting a horizontal plane via RANSAC.</p>
+      <figure>
+        <img src="media/you-might-not-need-a-vla/tiptop-perception.png" alt="Diagram of TiPToP's perception module" loading="lazy">
+        <figcaption>taken from <a href="https://tiptop-robot.github.io/implementation">https://tiptop-robot.github.io/implementation</a></figcaption>
+      </figure>
+      <h3>Planning</h3>
+      <p>To determine a goal-satisfying trajectory for the robot, TipToP uses <a href="https://cutamp.github.io/">cuTAMP</a> [6], a GPU-parallelized algorithm for task and motion planning (TAMP) developed by Will Shen and others. First, the symbolic predicates from the perception module are used to generate a <em>plan skeleton</em>: a sequence of symbolic actions that result in the goal state. More concretely, for our motivating humanoid task, a symbolic goal from the perception module might be <code>On(green block, blue plate ) ^ On(yellow block, magazine)</code>. Then, the first thing that cuTAMP does is convert this into multiple candidate plan skeletons, one of which might look like:</p>
+      <pre><code>1. Pick(green_block, grasp1, q1)
+2. Place(green_block, grasp1, pose1, blue_plate, q2)
+3. Pick(yellow_block, grasp2, q3)
+4. Place(yellow_block, grasp2, pose2, magazine, q4)</code></pre>
+      <p>Then, for each plan skeleton, cuTAMP generates a batch of <em>particles</em>: a set of parameters that comprise a complete plan. For example, for the plan skeleton above, each particle might consist of 24 numbers: 6 numbers (3 for xyz position, 3 for rpy orientation) that specify each of grasp1, pose1, grasp2, and pose2. A large batch (e.g. 256) of particles get initialized for each plan skeleton (at which point they don’t yet satisfy the problem constraints), and the ones corresponding to the most promising plan skeletons are optimized into successful particles.</p>
+      <p>The optimization works as follows: for each particle, you can compute a loss function, which measures how much the particle violates constraints. This loss function takes into account constraints such as collision penalty (is the grasp colliding with the table?), placement instability (will the object fall over after it is placed?), and kinematic error (how close can the robot actually get to this grasp?), all of which must be differentiable functions. Then, you can compute the gradient of the loss with respect to the 24 numbers in your particle, and do gradient descent to slowly push your particle to satisfy all constraints.</p>
+      <p>Finally, to generate actual trajectories from these successful particles, cuTAMP invokes <a href="https://curobo.org/">cuRobo</a> [7], a GPU-parallelized motion planning algorithm developed at Nvidia. Similar to cuTAMP, cuRobo optimizes candidate motion plans (sequences of waypoints) by doing gradient descent over a loss function that takes into account various constraints. The output of cuRobo is a smooth trajectory consisting of joint positions, accelerations, and gripper commands.</p>
+      <h3>Execution</h3>
+      <p>Once you have the planned trajectory, you can pretty much execute it however you want on the robot. The authors of TiPToP created their own joint impedance controller for the FR3, but I just used the joint space controller provided by RB-Y1’s sdk which worked great. </p>
+      <p>One thing to note is that TiPToP is open-loop, which means that it doesn’t replan or retry if the robot veers off trajectory and fails a grasp.</p>
+      <h2>2/ Adapting TiPToP to a humanoid</h2>
+      <p>For my purposes, I wanted to adapt TiPToP to the RB-Y1 humanoid, which has two 7 DoF arms, a 6 DoF torso, a wheeled non-holonomic base, and a head camera. Instead of planning over both arms, I decided to plan over just the right arm for now, and lock the left arm in a configuration such that it wouldn’t get in the way. In TiPToP, the FR3 arm has a camera mounted on its wrist which captures the scene for perception; in my setting, the RB-Y1’s head camera served this same purpose.</p>
+      <figure>
+        <img src="media/you-might-not-need-a-vla/rby1.jpg" alt="The RB-Y1 humanoid robot" loading="lazy">
+        <figcaption>the full RB-Y1</figcaption>
+      </figure>
+      <p>In this section, I’ll be talking about all the interesting problems I encountered, and how I ended up fixing them. The authors note that adapting TipTop from a FR3 arm with ZED cameras to a UR5e arm with RealSense cameras took them around 2-3 hours. It took me around 10-15 hours to adapt it to the RB-Y1. To me, this makes sense because 1) I’m not one of the authors so I wasn’t familiar with the system to begin with, and 2) I had to adapt not just to a new robot and a new camera, but to a completely different kind of embodiment with different camera placement.</p>
+      <p>One of the most interesting parts of this task was determining which RB-Y1 joints to “lock” and which to plan over. I decided to lock the base, head, left arm, and most of the torso joints, leaving the right arm and one torso joint (which rotates the body left and right) free to move. To me, this was the right balance of freedom and expressiveness with safety. It’s easy to imagine unlocking more torso and even base joints to allow for more flexible movement for more expressive tasks, although you’d have to make sure the robot doesn’t fall over in the process.</p>
+      <p>Many of the problems I encountered weren’t just random bugs, but rather a result of implicit assumptions about tabletop robots that break for humanoids. </p>
+      <p><strong>Camera Placement. </strong>TiPToP assumes that the scene capture is limited to just the tabletop workspace, whereas the humanoid’s head camera, which is mounted higher and angled downward, captures a wider scene that includes the floor and table edges. This led to two bugs:</p>
+      <ol>
+      <li><p>When fitting a table to the point cloud, <strong>RANSAC kept fitting to the floor</strong> instead of the actual table. This was true even when the RGB image captured clearly consisted of many more table pixels than floor pixels. </p>
+      <ol>
+      <li><p>Reason: The scene point cloud is downsampled before RANSAC is applied, in a way that preserves one pixel per fixed cubic volume. Because the floor was much further from the camera than the table, the “floor” points were more spread out, leading to more floor points surviving downsampling than table points. Then when RANSAC fits a horizontal plane, it correctly but unfortunately fits the floor.</p>
+      </li>
+      <li><p>Fix: Crop the scene point cloud above a z-height before applying RANSAC.</p>
+      </li>
+      </ol>
+      </li>
+      <li><p><strong>M2T2 was proposing candidate grasps on the edges of the table</strong> and floor, not just on the objects.</p>
+      <ol>
+      <li><p>Reason: The scene point cloud is cropped before M2T2 is applied, but in a way that is meant for images of only the tabletop, not of images that could also capture the floor (which the RB-Y1 head camera frequently does).</p>
+      </li>
+      <li><p>Fix: Adjust the cropping bounds higher.</p>
+      </li>
+      </ol>
+      </li>
+      </ol>
+      <p><strong>Kinematic Structure</strong>. Tabletop arms like the FR3 and UR5e have joints that are all neatly axis-aligned (at 90deg angles to one another), whereas the humanoid’s shoulders are not axis-aligned. This led to two bugs:</p>
+      <ol>
+      <li><p><strong>CuRobo</strong> <strong>only allows definitions of axis-aligned joints</strong>, but the RB-Y1’s shoulders are mounted at a 20 degree upwards angle. </p>
+      <ol>
+      <li><p>Fix: Add an adapter joint that sits between the torso and the actual shoulder joint, that artificially rotates the shoulder’s parent frame. This way, the shoulder joint can be axis-aligned with respect to this adapter joint frame.</p>
+      </li>
+      </ol>
+      </li>
+      <li><p>The robot’s trajectory in Rerun looked great but when executing on the real robot, <strong>its arm kept reaching backwards</strong>, following the wrong trajectory.</p>
+      <ol>
+      <li><p>Reason: This was due to a bug in implementing the adapter link in the URDF, where one of the links on the right arm had the opposite Y rotation, so the trajectory was executed in the wrong reference frame.</p>
+      </li>
+      <li><p>Fix: Correct the Y rotation in the URDF.</p>
+      </li>
+      </ol>
+      </li>
+      </ol>
+      <p><strong>Workspace Geometry</strong>. The RB-Y1 has to stand behind the table (instead of mounted directly on top of it), so the specification of the table and its edges needs to be more precise to avoid its arms colliding into the table. This led to two bugs:</p>
+      <ol>
+      <li><p>TiPToP was generating <strong>0 successful plans due to the collision constraint</strong> between object meshes and the workspace-defined table (as distinct from the RANSAC table).</p>
+      <ol>
+      <li><p>Reason: My workspace-defined table was at its true height, which naturally collides with the object meshes.</p>
+      </li>
+      <li><p>Fix: Get rid of the workspace-defined table, since RANSAC will already fit its own table for collision avoidance.</p>
+      </li>
+      </ol>
+      </li>
+      <li><p>The robot’s arm <strong>kept brushing against the table</strong> or trying to push objects into the table.</p>
+      <ol>
+      <li><p>Reason: The table detected by RANSAC is artificially lowered 2-3cm in the code to avoid tripping the collision constraint with objects on the table, so the robot thought the table was 2-3cm lower than it actually was.</p>
+      </li>
+      <li><p>Fix: Keep the RANSAC table at its true height, and instead raise the object meshes on the table by 2-3cm instead. This will result in grasps that are a bit further from the objects, but that can be easily fixed by changing the grasp transform.</p>
+      </li>
+      </ol>
+      </li>
+      </ol>
+      <h3>Next Steps</h3>
+      <p>Since TiPToP is currently open loop, the natural next step is to extend TiPToP to be closed loop. On a humanoid, it would be interesting to unlock more joints to enable tasks that require whole-body coordination. </p>
+      <p>More broadly, both VLAs and the compositional approach of TiPToP each have clear strengths. VLAs enable fluid, human-like movements and can potentially scale to be trained on any kind of task that humans are capable of. On the other hand, compositional systems like TiPToP are able to generalize to new objects and scenes in a zero-shot fashion, without needing a single demonstration. It’s still an open question whether the future of robotics will look more like one of these two approaches, or perhaps a hybrid of both. Either way, I’m excited to keep pushing what’s possible.</p>
+      <hr>
+      <h3>References</h3>
+      <p>[1] Shen, W., Kumar, N., Chintalapudi, S., Wang, J., Watson, C., Hu, E., Cao, J., Jayaraman, D., Kaelbling, L. P., &amp; Lozano-Pérez, T. (2026). <em>TiPToP: A Modular Open-Vocabulary Planning System for Robotic Manipulation</em>. arXiv:2603.09971. <a href="https://arxiv.org/abs/2603.09971">https://arxiv.org/abs/2603.09971</a></p>
+      <p>[2] Wen, B., Trepte, M., Aribido, J., Kautz, J., Gallo, O., &amp; Birchfield, S. (2025). <em>FoundationStereo: Zero-Shot Stereo Matching</em>. IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR). arXiv:2501.09898. <a href="https://arxiv.org/abs/2501.09898">https://arxiv.org/abs/2501.09898</a></p>
+      <p>[3] Yuan, W., Murali, A., Mousavian, A., &amp; Fox, D. (2023). <em>M2T2: Multi-Task Masked Transformer for Object-centric Pick and Place</em>. 7th Annual Conference on Robot Learning (CoRL). arXiv:2311.00926. <a href="https://arxiv.org/abs/2311.00926">https://arxiv.org/abs/2311.00926</a></p>
+      <p>[4] Gemini Robotics Team, Google DeepMind. (2025). <em>Gemini Robotics: Bringing AI into the Physical World</em>. arXiv:2503.20020. <a href="https://arxiv.org/abs/2503.20020">https://arxiv.org/abs/2503.20020</a></p>
+      <p>[5] Ravi, N., Gabeur, V., Hu, Y.-T., Hu, R., Ryali, C., Ma, T., Khedr, H., Rädle, R., Rolland, C., Gustafson, L., Mintun, E., Pan, J., Alwala, K. V., Carion, N., Wu, C.-Y., Girshick, R., Dollár, P., &amp; Feichtenhofer, C. (2024). <em>SAM 2: Segment Anything in Images and Videos</em>. arXiv:2408.00714. <a href="https://arxiv.org/abs/2408.00714">https://arxiv.org/abs/2408.00714</a></p>
+      <p>[6] Shen, W., Garrett, C., Kumar, N., Goyal, A., Hermans, T., Kaelbling, L. P., Lozano-Pérez, T., &amp; Ramos, F. (2024). <em>Differentiable GPU-Parallelized Task and Motion Planning</em>. Robotics: Science and Systems (RSS), 2025. arXiv:2411.11833. <a href="https://arxiv.org/abs/2411.11833">https://arxiv.org/abs/2411.11833</a></p>
+      <p>[7] Sundaralingam, B., Hari, S. K. S., Fishman, A., Garrett, C., Van Wyk, K., Blukis, V., Millane, A., Oleynikova, H., Handa, A., Ramos, F., Ratliff, N., &amp; Fox, D. (2023). <em>cuRobo: Parallelized Collision-Free Minimum-Jerk Robot Motion Generation</em>. IEEE International Conference on Robotics and Automation (ICRA), pp. 8112–8119. arXiv:2310.17274. <a href="https://arxiv.org/abs/2310.17274">https://arxiv.org/abs/2310.17274</a></p>
+    </article>
+  </main>
+</body>
+</html>

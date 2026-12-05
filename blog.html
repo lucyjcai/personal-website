@@ -7,11 +7,37 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
-    .blog-placeholder {
-      text-align: center;
-      margin: 6rem auto;
-      font-size: 1.2rem;
+    .post-list {
+      list-style: none;
+      max-width: 700px;
+      margin: 0 auto;
+      padding: 0;
+    }
+
+    .post-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1.5rem;
+      padding: 1rem 0;
+      border-bottom: 1px solid #eee;
+    }
+
+    .post-list a {
+      color: #222;
+      text-decoration: none;
+      font-size: 1.1rem;
+      font-weight: 500;
+    }
+
+    .post-list a:hover {
+      text-decoration: underline;
+    }
+
+    .post-list time {
       color: #888;
+      font-size: 0.9rem;
+      white-space: nowrap;
     }
   </style>
 </head>
@@ -20,7 +46,13 @@
   <script src="nav.js"></script>
 
   <main class="content">
-    <p class="blog-placeholder">First article coming soon.</p>
+    <!-- One <li> per article, newest first -->
+    <ul class="post-list">
+      <li>
+        <a href="you-might-not-need-a-vla.html">You Might Not Need a VLA to Teach a Humanoid to Clean Up</a>
+        <time datetime="2026-04-07">April 7, 2026</time>
+      </li>
+    </ul>
   </main>
 </body>
 </html>
